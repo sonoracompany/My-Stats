@@ -342,6 +342,7 @@ function backPill(tab) {
     requestAnimationFrame(() => { tick = false; pill.classList.toggle('on', scrollY > 90) })
   }, { passive: true })
 }   // a Carreira abre pelo Início; a página da live, pela Lives
+const DEEP = ['home', 'lives', 'live']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
 const LUXE = ['home', 'career', 'lives', 'live', 'stats', 'videos']   // telas com o topo esmeralda de ponta a ponta (sem o cabeçalho de sempre)
 function go(tab) {
   const from = TAB_ORDER.indexOf(state.tab), to = TAB_ORDER.indexOf(tab)
@@ -353,7 +354,7 @@ function go(tab) {
   app.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tabId))
   app.querySelector('.tabs').style.setProperty('--ti', TABS.findIndex(t => t.id === tabId))   // o destaque desliza até a aba
   document.body.classList.toggle('luxe', LUXE.includes(tab))
-  document.body.classList.toggle('at-home', tab === 'home')
+  document.body.classList.toggle('deep', DEEP.includes(tab))
   miniBar(tab)
   backPill(tab)
   document.getElementById('title').textContent = { home: 'E aí, Galli!', career: 'Carreira', live: 'Live', videos: 'Vídeos', rewards: 'Recompensas', stats: 'Estatísticas' }[tab] ?? ENTITIES[tab].title
@@ -484,13 +485,13 @@ function lifeForecast(total, lives) {
 }
 
 // cartão de live do Início: dia, título, duração e valor, diamantes e ritmo por hora
-function liveCard(l, bestId) {
+function liveCard(l, bestId, byHour, k = 0) {
   const sub = [l.duration_min && hours(l.duration_min), l.rewards_usd != null && usd(l.rewards_usd)].filter(Boolean).join(' · ')
   const best = l.id === bestId, gems = Number(l.diamonds) || 0
-  return `<button type="button" class="hm-card hm-lv ${best ? 'hm-best' : ''}" data-edit="lives" data-id="${l.id}">
+  return `<button type="button" class="hm-card hm-lv ${best ? 'hm-best' : ''}" style="--k:${k}" data-edit="lives" data-id="${l.id}">
     <span class="hm-dt"><b>${+l.date.slice(8)}</b><small>${esc(weekday(l.date))}</small></span>
     <span class="hm-lt"><b>${esc(l.title || fmtDate(l.date))}</b><small>${esc(sub)}</small></span>
-    <span class="hm-lg"><b>${l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b><small>${best ? 'melhor do mês' : gems && l.duration_min ? `${esc(mil1(gems / l.duration_min * 60))} por hora` : ''}</small></span>
+    <span class="hm-lg"><b>${byHour ? (perHour(l) ? `${esc(mil1(perHour(l)))}/h` : '—') : l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b><small>${best ? 'melhor do mês' : byHour ? esc(int(gems)) : gems && l.duration_min ? `${esc(mil1(gems / l.duration_min * 60))} por hora` : ''}</small></span>
   </button>`
 }
 
@@ -498,26 +499,32 @@ function liveCard(l, bestId) {
 const mini = document.createElement('div')
 mini.className = 'hm-mini'; mini.hidden = true
 function miniBar(tab) {
-  mini.hidden = tab !== 'home'
+  mini.hidden = !['home', 'lives'].includes(tab)
   if (mini.hidden) mini.classList.remove('on')
   if (!mini.isConnected) document.body.append(mini)
 }
 {
   let tick = false
   addEventListener('scroll', () => {
-    if (tick || state.tab !== 'home') return
+    if (tick || mini.hidden) return
     tick = true
     requestAnimationFrame(() => {
       tick = false
       const hero = document.querySelector('.hm-hero'), inside = hero?.querySelector('.hm-in')
       if (!inside) return mini.classList.remove('on')
-      const k = Math.min(Math.max(scrollY, 0) / 420, 1)
+      const y = scrollY + (parseFloat(hero.style.top) || 0), k = Math.min(Math.max(y, 0) / 420, 1)   // só conta depois que o topo prende
       if (!still()) { inside.style.transform = k ? `scale(${(1 - k * .09).toFixed(4)})` : ''; inside.style.opacity = k ? (1 - k * .85).toFixed(3) : '' }
       hero.classList.toggle('off', scrollY > hero.offsetHeight)   // fora da vista: para as animações do fundo
-      mini.classList.toggle('on', scrollY > 330)
+      mini.classList.toggle('on', y > 330)
     })
   }, { passive: true })
 }
+// topo mais alto que a tela (Lives, iPhone pequeno): ele rola até mostrar o fim e só então prende
+function pinHero() {
+  const hero = document.querySelector('.hm-hero')
+  if (hero) hero.style.top = `${Math.min(0, innerHeight - app.querySelector('.tabs').offsetHeight + 22 - hero.offsetHeight)}px`
+}
+addEventListener('resize', pinHero)
 
 function renderHome(animate) {
   const view = document.getElementById('view')
@@ -647,6 +654,7 @@ function renderHome(animate) {
     </div>`
   bindList(view)
   if (animate) reveal(view)
+  pinHero()
   lxAnim(view, frac, gems, animate)
   updateDue()
   document.querySelectorAll('#view [data-prints], .hm-mini [data-prints]').forEach(b => b.addEventListener('click', openPrints))
@@ -874,13 +882,13 @@ function celebrate(goal, ym, again = false) {
 }
 
 // cartões aparecem ao rolar, em cascata; as linhas de dentro entram uma por uma e os gráficos só se formam quando aparecem
-const REVEAL = '.hm-lead, .hm-card, .hm-car, .hm-h, .st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .ls-best, .ls-list, .ls-wk, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
+const REVEAL = '.hm-lead, .hl-seg, .hm-card, .hm-car, .hm-h, .st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
 function reveal(root) {
   root.querySelectorAll('[data-count]').forEach(countUp)
   root.querySelectorAll('.lv .crown, .rec.new .rt svg').forEach(x => x.classList.add('wiggle'))
   root.querySelectorAll(REVEAL).forEach(el => {
     if (el.parentElement.closest('.reveal')) return   // já entra junto com o cartão de fora
-    el.querySelectorAll('.nx-row, .cx-yr, .st-c, .rk, .ls-row, .ls-cr').forEach((r, k) => r.style.setProperty('--r', k))
+    el.querySelectorAll('.nx-row, .cx-yr, .st-c, .rk, .ls-cr').forEach((r, k) => r.style.setProperty('--r', k))
     el.classList.add('reveal')
     revealer.observe(el)
   })
@@ -1144,12 +1152,6 @@ const perHour = l => (l.duration_min ? (Number(l.diamonds) || 0) / (l.duration_m
 
 const LSORT = ['data', 'diamantes', 'hora']
 const dm = d => `${d.slice(8)}/${d.slice(5, 7)}`
-// linha de live da lista: data, título, duração e valor, diamantes e por hora (toque abre a folha de edição)
-const lsRow = (l, bestId) => `<button type="button" class="ls-row" data-edit="lives" data-id="${l.id}">
-    <span class="nx-dt"><b>${esc(l.date.slice(8))}</b><small>${esc(weekday(l.date).toUpperCase())}</small></span>
-    <span class="ls-rt"><b>${l.id === bestId ? `<span class="nx-crown">${ic('trophy')}</span>` : ''}${esc(l.title || fmtDate(l.date))}</b><span>${esc([l.duration_min && hours(l.duration_min), l.rewards_usd != null && usd(l.rewards_usd)].filter(Boolean).join(' · '))}</span></span>
-    <span class="ls-rg"><b>${l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b>${perHour(l) ? `<small>${esc(mil1(perHour(l)))}/h</small>` : ''}</span>
-  </button>`
 
 function renderLives(animate) {
   const view = document.getElementById('view')
@@ -1168,98 +1170,124 @@ function renderLives(animate) {
   const [y, m] = ym.split('-').map(Number)
   const nDays = new Date(y, m, 0).getDate()
 
-  // calendário: quanto mais verde, mais diamantes no dia; o melhor dia em cobre
+  // calendário: quanto mais claro, mais diamantes no dia; o melhor dia em cobre; tocar num dia mostra ele no número grande
   const byDay = Array.from({ length: nDays }, (_, d) => sumOf(s.ls.filter(l => +l.date.slice(8) === d + 1), 'diamonds'))
   const top = Math.max(...byDay, 0)
   const topDay = byDay.indexOf(top) + 1
+  const rest = byDay.filter(v => v && v !== top), lo = Math.min(...rest), hi = Math.max(...rest)   // a cor vai do dia mais fraco ao segundo melhor
   const offset = new Date(y, m - 1, 1).getDay()   // semana começa no domingo
-  const cal = `<div class="ls-cal">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<span class="h">${d}</span>`).join('')}${'<i class="x"></i>'.repeat(offset)}${byDay.map((v, d) => {
-    const fut = current && d + 1 > nowDay
-    const a = v && top ? 0.25 + v / top * 0.75 : 0
-    const cls = fut ? 'fut' : !v ? 'off' : v === top ? 'max' : a > 0.62 ? 'hi' : ''
-    return `<i class="${cls}${current && d + 1 === nowDay ? ' now' : ''}" style="--a:${a.toFixed(2)}"><b>${d + 1}</b></i>` }).join('')}</div>
-    <div class="ls-leg"><span>menos ${[0.3, 0.55, 0.8, 1].map(a => `<i style="--a:${a}"></i>`).join('')} mais</span>${top ? `<span><i class="max"></i>melhor dia · ${String(topDay).padStart(2, '0')}/${String(m).padStart(2, '0')}</span>` : ''}</div>`
+  const cal = `<div class="hl-cal">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(d => `<span aria-hidden="true">${d}</span>`).join('')}${'<i class="x"></i>'.repeat(offset)}${byDay.map((v, k) => {
+    const d = k + 1, now = current && d === nowDay ? ' now' : ''
+    if (!v || !top) return `<i class="${current && d > nowDay ? 'fut' : ''}${now}">${d}</i>`
+    const a = v === top || hi === lo ? 1 : (v - lo) / (hi - lo)
+    return `<button type="button" class="${v === top ? 'max' : a > .4 ? 'hi' : ''}${now}" style="--a:${(.08 + a * .92).toFixed(2)}" data-day="${d}" aria-pressed="false" aria-label="Dia ${d}: ${esc(int(v))} diamantes">${d}</button>` }).join('')}</div>`
 
   const pct = (a, b) => (b ? Math.round((a - b) / b * 100) : null)
   // mês fechado com o resumo do TikTok: o que o resumo não traz (ex.: horas ao vivo) aparece como "—", e não como zero
   const has = k => !s.fromSummary || summaryOf(ym)?.[k] != null
   const usdM = has('rewards_usd') ? s.usd : null, minM = has('duration_min') ? s.min : null
   const gp = prev ? pct(s.gems, prev.gems) : null
-  const pill = gp != null ? `<span class="ls-pill"><i>${gp >= 0 ? '↑' : '↓'} ${Math.abs(gp)}%</i>vs ${esc(pName)}${sameDay ? ` até dia ${nowDay}` : ''}</span>` : ''
+  const pill = gp != null && s.gems ? `<i>${gp ? (gp > 0 ? '↑ ' : '↓ ') : ''}${Math.abs(gp)}%</i>de ${esc(pName)}${sameDay ? ` até dia ${nowDay}` : ''}` : ''
+  const read = top ? `<span>toque em um dia</span><span><i></i>melhor dia: ${topDay}</span>` : ''
 
   let body
-  if (!s.ls.length) body = `<div class="lx-block">${empty('Nenhuma live neste mês.', 'lives')}</div>`
+  if (!s.ls.length) body = `<p class="hm-lead">Nenhuma live registrada em ${esc(mName)}${current ? ' ainda' : ''}.</p><div class="hl-empty">${empty('Quando você mandar os prints de uma live, ela aparece aqui.', 'lives')}</div>`
   else {
     const best = [...s.ls].sort((a, b) => (b.diamonds || 0) - (a.diamonds || 0))[0]
     const rows = [
-      ['gem', 'Diamantes', s.gems, prev?.gems, compact, 'g'],
-      ['usd', 'Recompensas', usdM, prev?.usd, usdK, 'c'],
-      ['cal', 'Por dia de live', s.perDay, prev?.perDay, mil1, 'g'],
-      ['clock', 'Por hora', s.perHour, prev?.perHour, mil1, 'g'],
-      ['live', 'Por live', s.perLive, prev?.perLive, mil1, 'g'],
-      ['clock', 'Ao vivo', minM, prev?.min, hours, 'g'],
+      ['gem', 'Diamantes', s.gems, prev?.gems, compact],
+      ['usd', 'Recompensas', usdM, prev?.usd, usdK],
+      ['cal', 'Por dia de live', s.perDay, prev?.perDay, mil1],
+      ['clock', 'Por hora', s.perHour, prev?.perHour, mil1],
+      ['live', 'Por live', s.perLive, prev?.perLive, mil1],
+      ['clock', 'Ao vivo', minM, prev?.min, hours],
     ]
-    const cmp = rows.map(([icon, label, a, b, fmt, tone]) => {
+    const cmp = rows.map(([icon, label, a, b, fmt]) => {
       const p = a != null && b ? pct(a, b) : null
-      return `<div class="nx-row"><span class="si ${tone}">${ic(icon)}</span><div><b>${esc(label)}</b>${prev ? `<small>${esc(pName)}: ${b ? esc(fmt(b)) : '—'}</small>` : ''}</div>
-        <div class="nx-v"><b>${a == null ? '—' : esc(fmt(a))}</b>${p != null ? `<em class="${p >= 0 ? 'u' : 'd'}">${p >= 0 ? '↑' : '↓'} ${Math.abs(p)}%</em>` : ''}</div></div>`
+      return `<div><span class="hm-i">${ic(icon)}</span><span><b>${esc(label)}</b>${prev ? `<small>${esc(pName.slice(0, 3))}. ${b ? esc(fmt(b)) : '—'}</small>` : ''}</span><b>${a == null ? '—' : esc(fmt(a))}</b><em class="${p < 0 ? 'd' : p ? '' : 'z'}">${p == null ? '' : `${p ? (p > 0 ? '↑ ' : '↓ ') : ''}${Math.abs(p)}%`}</em></div>`
     }).join('')
-    // lista: por data (agrupada por semana), por diamantes ou por hora
+    // semanas de segunda a domingo, da mais nova para a mais antiga
+    const weeks = new Map()
+    for (const l of s.ls) { const w = weekStartOf(new Date(`${l.date}T12:00`)); if (!weeks.has(w)) weeks.set(w, []); weeks.get(w).push(l) }
+    const wks = [...weeks].map(([w, ls]) => {
+      const a = new Date(`${w}T12:00`), b = new Date(a); b.setDate(a.getDate() + 6)
+      return { w, ls, gems: sumOf(ls, 'diamonds'), label: a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} de ${monShort(b)}` : `${a.getDate()} ${monShort(a)} a ${b.getDate()} ${monShort(b)}` }
+    })
+    const topW = [...wks].sort((a, b) => b.gems - a.gems)[0]
+    const lead = [
+      gp == null ? '' : current ? `Você está <em>${Math.abs(gp)}% ${gp >= 0 ? 'acima' : 'abaixo'}</em> de ${esc(pName)}.` : `${esc(cap(mName))} fechou <em>${Math.abs(gp)}% ${gp >= 0 ? 'acima' : 'abaixo'}</em> de ${esc(pName)}.`,
+      wks.length > 1 && topW.gems ? `A melhor semana foi <b>${esc(topW.label)}</b>, com <b>${esc(mil1(topW.gems))}</b> diamantes.` : '',
+    ].filter(Boolean).join(' ')
+    // lista: por data (semanas que abrem e fecham), por diamantes ou por hora
     let list
     if (state.lsort === 'data') {
-      const weeks = new Map()
-      for (const l of s.ls) { const w = weekStartOf(new Date(`${l.date}T12:00`)); if (!weeks.has(w)) weeks.set(w, []); weeks.get(w).push(l) }
-      list = [...weeks].map(([w, ls]) => {
-        const a = new Date(`${w}T12:00`), b = new Date(a); b.setDate(a.getDate() + 6)
-        const label = a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${monShort(b)}` : `${a.getDate()} ${monShort(a)} – ${b.getDate()} ${monShort(b)}`
-        return `<div class="ls-wk"><b>${esc(label)}</b><span>${ls.length} ${ls.length === 1 ? 'live' : 'lives'} · ${esc(mil1(sumOf(ls, 'diamonds')))}</span></div><div class="ls-list">${ls.map(l => lsRow(l, best.id)).join('')}</div>`
-      }).join('')
+      const open = state.lweeks?.ym === ym ? state.lweeks.open : [wks[0].w]
+      list = wks.map(k => `<details class="hm-card hl-wk" data-week="${k.w}" ${open.includes(k.w) ? 'open' : ''}><summary><span><b>${esc(k.label)}</b><small>${k.ls.length} ${k.ls.length === 1 ? 'live' : 'lives'}</small></span><strong>${esc(mil1(k.gems))}</strong>${ic('chev')}<i><i style="width:${(k.gems / (topW.gems || 1) * 100).toFixed(1)}%"></i></i></summary>${k.ls.map((l, n) => liveCard(l, best.id, false, n)).join('')}</details>`).join('')
     } else {
-      const sorted = state.lsort === 'diamantes' ? [...s.ls].sort((a, b) => (b.diamonds || 0) - (a.diamonds || 0)) : [...s.ls].sort((a, b) => perHour(b) - perHour(a))
-      list = `<div class="ls-list" style="margin-top:12px">${sorted.map(l => lsRow(l, best.id)).join('')}</div>`
+      const byHour = state.lsort === 'hora'
+      const sorted = [...s.ls].sort(byHour ? (a, b) => perHour(b) - perHour(a) : (a, b) => (b.diamonds || 0) - (a.diamonds || 0))
+      list = `<div class="hm-card hl-flat">${sorted.map(l => liveCard(l, best.id, byHour)).join('')}</div>`
     }
     body = `
-      <div class="lx-block"><div class="lx-row lx-h"><small>${prev ? `COMPARADO A ${esc(pName.toUpperCase())}` : 'O MÊS'}</small>${sameDay ? `<small>ATÉ DIA ${nowDay}</small>` : ''}</div>
-        <div class="nx-card ls-cmp">${cmp}</div>
-        ${s.fromSummary ? '<p class="ld-note">' + ic('cal') + '<span>Totais do resumo do TikTok (o mês inteiro); a lista mostra as lives registradas.</span></p>' : ''}</div>
-      <div class="lx-block">
-        <button type="button" class="ls-best" data-live="${best.id}" aria-label="Ver todos os dados da melhor live">
-          <span class="ls-bh"><span class="ls-bi">${ic('trophy')}</span><span class="ls-bt"><small>MELHOR DO MÊS · ${esc(weekday(best.date).toUpperCase())} ${esc(dm(best.date))}</small><b>${esc(best.title || fmtDate(best.date))}</b></span><span class="ls-bgo">${ic('chev')}</span></span>
-          <span class="ls-bk"><span><b>${esc(mil1(Number(best.diamonds) || 0))}</b><small>diamantes</small></span><span><b>${perHour(best) ? esc(mil1(perHour(best))) : '—'}</b><small>por hora</small></span><span><b>${best.new_followers != null ? `+${esc(int(best.new_followers))}` : '—'}</b><small>seguidores</small></span></span>
-          <span class="ls-bmore">Ver todos os dados da live</span>
-        </button>
-      </div>
-      <div class="lx-block"><div class="lx-row lx-h"><small>LIVES DO MÊS</small></div>
-        <div class="ls-seg slider" role="group" aria-label="Ordenar" style="--n:3;--i:${state.lsortPrev ?? LSORT.indexOf(state.lsort)}">${[['data', 'Data'], ['diamantes', 'Diamantes'], ['hora', 'Por hora']].map(([k, l]) => `<button type="button" data-lsort="${k}" aria-pressed="${state.lsort === k}">${l}</button>`).join('')}</div>
-        ${list}
-      </div>`
+      ${lead ? `<p class="hm-lead">${lead}</p>` : ''}
+      <button type="button" class="hm-car" data-live="${best.id}" aria-label="Ver todos os dados da melhor live do mês">
+        <span class="hl-bh"><span class="hm-i">${ic('trophy')}</span>Melhor do mês<small>${esc(weekday(best.date))}, ${esc(dm(best.date))}</small>${ic('chev')}</span>
+        <span class="hl-bt">${esc(best.title || fmtDate(best.date))}</span><b class="hm-v">${esc(int(Number(best.diamonds) || 0))}</b>
+        <span class="hl-bk"><span><b>${perHour(best) ? esc(mil1(perHour(best))) : '—'}</b><small>por hora</small></span><span><b>${best.duration_min ? esc(hours(best.duration_min)) : '—'}</b><small>ao vivo</small></span><span><b>${best.new_followers != null ? `+${esc(int(best.new_followers))}` : '—'}</b><small>seguidores</small></span></span>
+      </button>
+      <div class="hm-h"><h3>${prev ? `Comparado a ${esc(pName)}` : 'O mês'}</h3>${sameDay ? `<span>até dia ${nowDay}</span>` : ''}</div>
+      <div class="hm-card hl-cmp ${prev ? '' : 'solo'}">${cmp}</div>
+      ${s.fromSummary ? '<p class="hl-note">Totais do resumo do TikTok, que cobre o mês inteiro. A lista mostra as lives registradas.</p>' : ''}
+      <div class="hm-h"><h3>Lives do mês</h3><span>${s.ls.length}</span></div>
+      <div class="hl-seg slider" role="group" aria-label="Ordenar" style="--n:3;--i:${state.lsortPrev ?? LSORT.indexOf(state.lsort)}">${[['data', 'Semanas'], ['diamantes', 'Diamantes'], ['hora', 'Por hora']].map(([k, l]) => `<button type="button" data-lsort="${k}" aria-pressed="${state.lsort === k}">${l}</button>`).join('')}</div>
+      ${list}`
   }
 
   const [mw, yw] = new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).split(' de ')
+  const move = `<button type="button" data-month="-1" aria-label="Mês anterior" ${i === 0 ? 'disabled' : ''}>${ic('back')}</button>|<button type="button" data-month="1" aria-label="Próximo mês" ${i === months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button>`.split('|')
+  mini.innerHTML = `<div><b>${esc(compact(s.gems))}</b><span>em ${esc(mName)}</span></div><div class="hl-mv">${move.join('')}</div>`
   view.innerHTML = `
-    <div class="lx ls">
-      <section class="lx-hero">
-        <div class="lx-bar"><span>LIVES</span><button type="button" class="lx-prints" data-prints>${ic('cam')}Prints<i class="due" hidden></i></button></div>
-        <div class="ls-month">
-          <button type="button" data-month="-1" aria-label="Mês anterior" ${i === 0 ? 'disabled' : ''}>${ic('back')}</button>
-          <div><b>${esc(cap(mw))} <em>${esc(yw)}</em></b><small>${s.ls.length} ${s.ls.length === 1 ? 'live' : 'lives'} · ${s.days} ${s.days === 1 ? 'dia' : 'dias'} de live</small></div>
-          <button type="button" data-month="1" aria-label="Próximo mês" ${i === months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button>
-        </div>
-        <div class="ls-big"><small>DIAMANTES EM ${esc(mName.toUpperCase())}</small><b>${esc(int(s.gems))}</b>${pill}</div>
-        ${cal}
-        <div class="lx-glass">
-          <div><small><i>${ic('live')}</i>por live</small><b class="num">${s.perLive == null ? '—' : esc(mil1(s.perLive))}</b></div>
-          <div><small><i>${ic('clock')}</i>por hora</small><b class="num">${s.perHour == null ? '—' : esc(mil1(s.perHour))}</b></div>
-          <div><small><i>${ic('cal')}</i>ao vivo</small><b class="num">${minM == null ? '—' : esc(hours(minM))}</b></div>
+    <div class="lx hm hl">
+      <section class="hm-hero">
+        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hm-in">
+          <div class="hm-bar"><p>Lives</p><button type="button" class="hm-prints" data-prints aria-label="Mandar prints">${ic('cam')}Prints<i class="due" hidden></i></button></div>
+          <div class="hl-month">${move[0]}<p>${esc(cap(mw))} ${esc(yw)}<small>${s.ls.length} ${s.ls.length === 1 ? 'live' : 'lives'}</small></p>${move[1]}</div>
+          <div class="hl-num" aria-live="polite"><small>diamantes em ${esc(mName)}</small><b>${esc(int(s.gems))}</b><span class="lx-pct">${pill}</span></div>
+          ${cal}
+          <div class="hl-read">${read}</div>
+          <div class="hm-glass">
+            <div><small>${ic('live')}por live</small><b>${s.perLive == null ? '—' : esc(mil1(s.perLive))}</b></div>
+            <div><small>${ic('gem')}por hora</small><b>${s.perHour == null ? '—' : esc(mil1(s.perHour))}</b></div>
+            <div><small>${ic('clock')}ao vivo</small><b>${minM == null ? '—' : esc(hours(minM))}</b></div>
+          </div>
         </div>
       </section>
-      <section class="lx-sheet">${body}</section>
+      <section class="lx-sheet hm-sheet">${body}</section>
     </div>`
-  view.querySelectorAll('[data-month]').forEach(b => b.addEventListener('click', () => {
+  pinHero()
+  // tocar num dia: o número grande passa a ser o do dia; tocar de novo volta para o mês
+  const calEl = view.querySelector('.hl-cal'), big = view.querySelector('.hl-num'), readEl = view.querySelector('.hl-read')
+  const month0 = big.innerHTML
+  calEl.addEventListener('click', e => {
+    const b = e.target.closest('[data-day]'), off = !b || b.getAttribute('aria-pressed') === 'true'
+    calEl.querySelectorAll('[data-day]').forEach(x => x.setAttribute('aria-pressed', !off && x === b))
+    calEl.classList.toggle('sel', !off)
+    if (off) { big.innerHTML = month0; readEl.innerHTML = read; return }
+    const d = +b.dataset.day, v = byDay[d - 1], ls = s.ls.filter(l => +l.date.slice(8) === d)
+    const name = new Date(`${ls[0].date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '')
+    const share = Math.round(v / (s.gems || 1) * 100)
+    big.innerHTML = `<small>${esc(name)}, dia ${d}</small><b>${esc(int(v))}</b><span class="lx-pct ${v === top ? 'w' : ''}">${v === top ? '<i>melhor dia</i>do mês' : `<i>${share}%</i>do mês`}</span>`
+    const mins = sumOf(ls, 'duration_min')
+    readEl.innerHTML = `<span><b>${esc(ls.length > 1 ? `${ls.length} lives` : ls[0].title || 'Live')}</b>${mins ? `, ${esc(hours(mins))}` : ''}</span>${ls.length === 1 ? '<button type="button">Abrir live</button>' : ''}`
+    readEl.querySelector('button')?.addEventListener('click', () => openForm('lives', ls[0]))
+  })
+  view.querySelectorAll('[data-week]').forEach(w => w.addEventListener('toggle', () => { state.lweeks = { ym, open: [...view.querySelectorAll('[data-week][open]')].map(x => x.dataset.week) } }))
+  ;[...view.querySelectorAll('[data-month]'), ...mini.querySelectorAll('[data-month]')].forEach(b => b.addEventListener('click', () => {
     state.lmonth = months[i + Number(b.dataset.month)]
     renderLives()
   }))
-  slideTo(view.querySelector('.ls-seg.slider'), LSORT.indexOf(state.lsort)); state.lsortPrev = null
+  slideTo(view.querySelector('.hl-seg.slider'), LSORT.indexOf(state.lsort)); state.lsortPrev = null
   view.querySelectorAll('[data-lsort]').forEach(b => b.addEventListener('click', () => { state.lsortPrev = LSORT.indexOf(state.lsort); state.lsort = b.dataset.lsort; renderLives() }))
   view.querySelector('[data-live]')?.addEventListener('click', e => { state.liveId = e.currentTarget.dataset.live; go('live') })
   view.querySelector('[data-prints]').addEventListener('click', openPrints)

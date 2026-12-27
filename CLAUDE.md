@@ -95,10 +95,12 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Tela Carreira** (`renderCareer`, rota `career`, abre pelo cartão do Início): total desde nov/2023, trilha de marcos até
   a meta do acumulado, ritmo e previsão, mês a mês, marcos e melhores meses. Ano a ano e datas dos marcos antigos não
   aparecem porque não há histórico mês a mês antes do app (só o total em `LIFETIME`).
-- **Lives redesenhada (opção "A Calendário", aprovada):** `renderLives` com topo esmeralda (troca de mês, total, calendário
-  do mês com o melhor dia em cobre, faixa por live/por hora/ao vivo), comparativo em lista, cartão da melhor live do mês e
-  lista agrupada por semana (ordenar por data/diamantes/por hora). Tocar numa live abre a folha de edição; só o cartão da
-  melhor do mês abre a **página da live** (`renderLive`, rota `live`, `state.liveId`).
+- **Lives no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderLives`, estilos `hl-*` no fim de `style.css`. Topo verde fundo com troca
+  de mês, total e calendário (começa no domingo; cor do dia mais fraco ao mais forte, melhor dia em cobre; **tocar num dia mostra o total dele** e
+  "Abrir live"). Folha: frase do mês, cartão "Melhor do mês" inteiro em cobre, comparativo em lista e lives **em semanas que abrem e fecham**
+  (o que ele mais gostou; `state.lweeks` guarda as abertas), ou por diamantes / por hora. Tocar numa live abre a edição; só o cartão da melhor abre a
+  **página da live** (`renderLive`, rota `live`, `state.liveId`). A barrinha `hm-mini` também aparece aqui, com troca de mês. `pinHero` faz o topo
+  mais alto que a tela rolar até o fim antes de prender. `DEEP` = telas que já usam o verde mais fundo.
 - **Estatísticas redesenhada (opção "A Abas", aprovada):** `renderStats` com topo esmeralda (projeção do mês que conta
   do zero, barra do mês, faixa dólares/reais/limite), cartão da sequência com o foguinho colorido (`FLAME`), e abas
   Público / Engajamento / Ritmo (`statsPane`; `state.stab`). Calendário e últimos 6 meses saíram (estão na Lives e na Carreira).
@@ -115,6 +117,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Números grandes com K e M no app inteiro** (`compact`, `mil1`, `goalLabel`, `usdK`): 1,96M, 59,6K, US$ 7,8K.
 - Prévia: `design/preview.html` (telas "✦ Início · Redesign total", "✦ Carreira · tela nova", "✦ Lives · A/B/C", "✦ Lives · Página da live", "✦ Estatísticas · A/B/C", "✦ Estatísticas · Seus vídeos").
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico"). O Início está
-  pronto (prévia em `design/v3.html`). **Próximo passo:** levar o mesmo estilo (`hm-*`) para Lives, Estatísticas, Recompensas e Carreira,
-  uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  pronto (prévia em `design/v3.html`). **Lives aprovada e
+  publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
+  Depois: Estatísticas, Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
