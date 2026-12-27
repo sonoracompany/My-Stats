@@ -303,7 +303,7 @@ function renderShell() {
 }
 
 // O que cada aba precisa do banco
-const NEEDS = { home: ['lives', 'withdrawals', 'goals', 'summaries'], career: ['lives', 'withdrawals', 'goals', 'summaries'], live: ['lives', 'withdrawals'], lives: ['lives', 'summaries'], stats: ['lives', 'withdrawals', 'summaries', 'videoPosts'], videos: ['lives', 'summaries', 'videoPosts'], rewards: ['lives', 'withdrawals', 'snapshots', 'summaries'] }
+const NEEDS = { home: ['lives', 'withdrawals', 'goals', 'summaries', 'snapshots'], career: ['lives', 'withdrawals', 'goals', 'summaries'], live: ['lives', 'withdrawals'], lives: ['lives', 'summaries'], stats: ['lives', 'withdrawals', 'summaries', 'videoPosts'], videos: ['lives', 'summaries', 'videoPosts'], rewards: ['lives', 'withdrawals', 'snapshots', 'summaries'] }
 const DRAW = { home: a => renderHome(a), career: a => renderCareer(a), live: a => renderLive(a), videos: a => renderVideos(a), lives: a => renderLives(a), stats: a => renderStats(a), rewards: a => renderRewards(a) }
 
 async function fetchFor(tab) {
@@ -353,6 +353,8 @@ function go(tab) {
   app.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tabId))
   app.querySelector('.tabs').style.setProperty('--ti', TABS.findIndex(t => t.id === tabId))   // o destaque desliza até a aba
   document.body.classList.toggle('luxe', LUXE.includes(tab))
+  document.body.classList.toggle('at-home', tab === 'home')
+  miniBar(tab)
   backPill(tab)
   document.getElementById('title').textContent = { home: 'E aí, Galli!', career: 'Carreira', live: 'Live', videos: 'Vídeos', rewards: 'Recompensas', stats: 'Estatísticas' }[tab] ?? ENTITIES[tab].title
   const kicker = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -408,8 +410,49 @@ function monthPicker(ym, sub, attr, i, n) {
 
 // ---------- Início ----------
 
-// arco da meta: meia-volta de raio 130 dentro de um quadro 300×165 (f vai de 0 a 1)
-const arcPt = f => { const a = Math.PI * (1 - Math.min(Math.max(f, 0), 1)); return [150 + 130 * Math.cos(a), 150 - 130 * Math.sin(a)] }
+// arco da meta: raio 152 dentro de um quadro 370×246, de baixo à esquerda (158°) até embaixo à direita, 224° de volta (f vai de 0 a 1)
+const ARC_R = 152
+const arcPt = (f, r = ARC_R) => { const a = (158 + 224 * Math.min(Math.max(f, 0), 1)) * Math.PI / 180; return [185 + r * Math.cos(a), 172 + r * Math.sin(a)].map(n => n.toFixed(1)) }
+const arcD = (a = 0, b = 1, r = ARC_R) => `M${arcPt(a, r).join(' ')}A${r} ${r} 0 ${(b - a) * 224 > 180 ? 1 : 0} 1 ${arcPt(b, r).join(' ')}`
+// verde que clareia ao longo da curva (o degradê do SVG não acompanha a volta, então são pedacinhos)
+const arcColor = k => { const [a, b, t] = k < .6 ? [[38, 140, 104], [122, 214, 128], k / .6] : [[122, 214, 128], [214, 255, 170], (k - .6) / .4]; return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t))})` }
+const arcBand = (f, w, op = 1) => {
+  const n = 64, [x, y] = arcPt(0)
+  return `<g fill="none" stroke-width="${w}" opacity="${op}">${Array.from({ length: n }, (_, i) => {
+    const k = i / (n - 1)
+    return `<path d="${arcD(i / n * f, Math.min((i + 1.35) / n, 1) * f)}" stroke="${arcColor(k)}"${op < 1 && k > .86 ? ` stroke-opacity="${((1 - k) / .14).toFixed(2)}"` : ''}/>`
+  }).join('')}<circle cx="${x}" cy="${y}" r="${w / 2}" fill="${arcColor(0)}"/></g>`
+}
+const arcDash = f => `${(f * 100).toFixed(2)} 200`
+// frac: quanto da meta; exp: onde deveria estar hoje (só com meta)
+function goalArc(frac, exp, on) {
+  const f = Math.min(Math.max(frac, 0), 1), at = arcPt(f)
+  const ticks = Array.from({ length: 63 }, (_, i) => {
+    const [x1, y1] = arcPt(i / 62, ARC_R + 15), [x2, y2] = arcPt(i / 62, ARC_R + (i % 2 ? 18.5 : 22))
+    return `<line class="${i % 2 ? 'lo' : ''} ${f && i / 62 <= f ? 'on' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`
+  }).join('')
+  const e = exp != null ? arcPt(exp) : null
+  return `<svg viewBox="0 0 370 246" aria-hidden="true">
+    <defs><radialGradient id="hmGlow"><stop stop-color="#e4ffc6" stop-opacity=".75"/><stop offset="1" stop-color="#c6f59a" stop-opacity="0"/></radialGradient>
+      <mask id="hmMask" maskUnits="userSpaceOnUse" x="-20" y="-20" width="410" height="290"><path class="hm-msk" d="${arcD()}" fill="none" stroke="#fff" stroke-width="70" pathLength="100" stroke-dasharray="${arcDash(f)}"/><circle cx="${arcPt(0)[0]}" cy="${arcPt(0)[1]}" r="7.5" fill="#fff"/></mask></defs>
+    <g class="hm-ticks">${ticks}</g>
+    <path d="${arcD()}" fill="none" stroke="#04281e" stroke-opacity=".42" stroke-width="15" stroke-linecap="round"/>
+    ${f > 0 ? `<g mask="url(#hmMask)">${arcBand(f, 40, .09)}${arcBand(f, 25, .17)}${arcBand(f, 13)}
+      <path d="${arcD(0, f, ARC_R + 3.5)}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/>
+      <path class="hm-run" d="${arcD()}" pathLength="100" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0"/></g>` : ''}
+    ${e ? `<circle cx="${e[0]}" cy="${e[1]}" r="5" fill="#0a4d39" stroke="#f3934f" stroke-width="3"/>` : ''}
+    <g class="hm-dot" ${on ? '' : 'visibility="hidden"'} transform="translate(${at.join(' ')})"><circle r="30" fill="url(#hmGlow)"/><circle class="hm-halo" r="20" fill="#d6ffaa"/><circle r="8.5" fill="#fff"/><circle r="3.8" fill="#0f7558"/></g>
+  </svg>`
+}
+// linha de tendência live a live (média de 3 em 3), com a média do mês passado pontilhada
+function sparkline(vals, ref, down) {
+  if (vals.length < 4) return ''
+  const v = vals.map((_, i) => { const j = vals.slice(Math.max(0, i - 2), i + 1); return j.reduce((a, b) => a + b, 0) / j.length })
+  const all = ref ? [...v, ref] : v, lo = Math.min(...all) * .82, hi = Math.max(...all) * 1.04
+  if (!(hi > lo)) return ''
+  const y = n => (40 - (n - lo) / (hi - lo) * 34).toFixed(1), pts = v.map((n, i) => `${(i / (v.length - 1) * 180).toFixed(1)},${y(n)}`)
+  return `<svg class="hm-sp ${down ? 'dn' : ''}" viewBox="0 0 180 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0,46L${pts.join('L')}L180,46z"/>${ref ? `<line x2="180" y1="${y(ref)}" y2="${y(ref)}"/>` : ''}<polyline points="${pts.join(' ')}"/></svg>`
+}
 const greet = () => { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite' }
 const monShort = d => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')
 const shortMonthYear = d => `${monShort(d)}/${d.getFullYear()}`
@@ -440,17 +483,40 @@ function lifeForecast(total, lives) {
     when: months ? shortMonthYear(at(months)) : '', whenLong: months ? at(months).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : '' }
 }
 
-// cartão de live do Início: data, título, diamantes, duração e valor, barrinha contra a melhor do mês
-function liveCard(l, max, bestId) {
+// cartão de live do Início: dia, título, duração e valor, diamantes e ritmo por hora
+function liveCard(l, bestId) {
   const sub = [l.duration_min && hours(l.duration_min), l.rewards_usd != null && usd(l.rewards_usd)].filter(Boolean).join(' · ')
-  const best = l.id === bestId
-  return `<button type="button" class="nb-lc ${best ? 'nb-best' : ''}" data-edit="lives" data-id="${l.id}">
-    <span class="nb-top"><span class="nb-date">${esc(weekday(l.date).toUpperCase())} <b>${esc(`${l.date.slice(8)}/${l.date.slice(5, 7)}`)}</b></span>${best ? `<span class="nb-crown">${ic('trophy')}melhor do mês</span>` : ''}</span>
-    <b class="nb-title">${esc(l.title || fmtDate(l.date))}</b>
-    <span class="nb-gem">${ic('gem')}<b>${l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b></span>
-    <span class="nb-sub">${esc(sub)}</span>
-    <span class="nb-bar"><span style="width:${Math.min((Number(l.diamonds) || 0) / (max || 1) * 100, 100).toFixed(1)}%"></span></span>
+  const best = l.id === bestId, gems = Number(l.diamonds) || 0
+  return `<button type="button" class="hm-card hm-lv ${best ? 'best' : ''}" data-edit="lives" data-id="${l.id}">
+    <span class="hm-dt"><b>${+l.date.slice(8)}</b><small>${esc(weekday(l.date))}</small></span>
+    <span class="hm-lt"><b>${esc(l.title || fmtDate(l.date))}</b><small>${esc(sub)}</small></span>
+    <span class="hm-lg"><b>${l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b><small>${best ? 'melhor do mês' : gems && l.duration_min ? `${esc(mil1(gems / l.duration_min * 60))} por hora` : ''}</small></span>
   </button>`
+}
+
+// barrinha que desce do topo quando o arco sai da tela: total do mês, % da meta e Prints
+const mini = document.createElement('div')
+mini.className = 'hm-mini'; mini.hidden = true
+function miniBar(tab) {
+  mini.hidden = tab !== 'home'
+  if (mini.hidden) mini.classList.remove('on')
+  if (!mini.isConnected) document.body.append(mini)
+}
+{
+  let tick = false
+  addEventListener('scroll', () => {
+    if (tick || state.tab !== 'home') return
+    tick = true
+    requestAnimationFrame(() => {
+      tick = false
+      const hero = document.querySelector('.hm-hero'), inside = hero?.querySelector('.hm-in')
+      if (!inside) return mini.classList.remove('on')
+      const k = Math.min(Math.max(scrollY, 0) / 420, 1)
+      if (!still()) { inside.style.transform = k ? `scale(${(1 - k * .09).toFixed(4)})` : ''; inside.style.opacity = k ? (1 - k * .85).toFixed(3) : '' }
+      hero.classList.toggle('off', scrollY > hero.offsetHeight)   // fora da vista: para as animações do fundo
+      mini.classList.toggle('on', scrollY > 330)
+    })
+  }, { passive: true })
 }
 
 function renderHome(animate) {
@@ -482,8 +548,7 @@ function renderHome(animate) {
   const goal = goals.find(g => g.month === ym)
   const ref = Number(goal?.diamonds) || sumOf(pAll, 'diamonds')
   const frac = ref ? gems / ref : 0
-  const exp = goal ? arcPt(day / nDays) : null
-  const dot = arcPt(frac)
+  const exp = goal ? day / nDays : null
 
   // "O mês até agora": uma frase com o ritmo
   const sameGems = sumOf(pSame, 'diamonds')
@@ -498,25 +563,20 @@ function renderHome(animate) {
     if (goal && left <= 0) lead += `Meta batida: <b>+${esc(int(-left))}</b> além dos ${esc(goalLabel(goal.diamonds))}.`
     else if (goal) {
       const d = Math.ceil(left / perDay)
-      lead += `Faltam <b>${esc(int(left))}</b> diamantes — no seu ritmo, ${d <= daysLeft ? `a meta chega em <b>${d} ${d === 1 ? 'dia' : 'dias'}</b>` : close}.`
+      lead += `Faltam <b>${esc(int(left))}</b> diamantes e, no seu ritmo, ${d <= daysLeft ? `a meta chega em <b>${d} ${d === 1 ? 'dia' : 'dias'}</b>` : `${close}. Para bater a meta, são <b>${esc(mil1(left / daysLeft))} por dia</b>`}.`
     } else lead += `No seu ritmo, ${close}.`
   }
-  const hint = goal && left > 0 ? `<span>Precisa de <b>${esc(mil1(left / daysLeft))}</b> por dia${gems ? `<br>sua média é ${esc(mil1(perDay))}` : ''}</span>`
-    : goal ? `<span>Meta de <b>${esc(goalLabel(goal.diamonds))}</b> batida 🎉</span>`
-      : '<span>Defina uma meta pra ver<br>quanto falta por dia</span>'
 
   // carreira (abre a tela Carreira)
   const lf = lifeForecast(life.diamonds, lives)
   const lifeSub = !lf.goal ? `≈ ${usd0(Math.round(life.usd))} desde nov/2023`
     : lf.left <= 0 ? `Meta de ${goalLabel(lf.goal)} batida!`
-      : `${int(Math.floor(life.diamonds / lf.goal * 100))}% de ${goalLabel(lf.goal)}${lf.when ? ` · ~ ${lf.when}` : ''}`
+      : lf.whenLong ? `${millions(lf.goal)} em ${lf.whenLong}` : `Faltam ${mil1(lf.left)} para ${goalLabel(lf.goal)}`
+  const lifePct = lf.goal ? Math.min(life.diamonds / lf.goal * 100, 100) : 0
 
-  // dólar
-  const last = withdrawals[0]
-  const diff = last && commercial ? commercial - Number(last.rate_brl) : null
-  const fxNote = diff != null ? `No saque fica <b>R$ ${esc(dec(Math.abs(diff), 2))}</b> por dólar ${diff >= 0 ? 'no caminho' : 'a mais'} · último saque ${esc(shortDate(`${last.date}T12:00`))}`
-    : payout?.source === 'comercial' ? 'Sem saque registrado: estimado pelo comercial − R$ 0,18'
-      : !commercial ? 'Dólar comercial: sem conexão agora' : ''
+  // dinheiro: o que dá para sacar agora e o semanal que cai na segunda (contas da aba Recompensas)
+  const L = ledger(state.data)
+  const cashSub = !L.snap ? '' : L.available < 9 ? 'o saque mínimo é US$ 9' : rate ? `cai ${brl0((L.available - WITHDRAW_FEE_USD) * rate)} na conta` : 'menos US$ 3 de taxa'
 
   // comparativos com o mês passado
   const perLive = ml.length ? sumOf(ml, 'rewards_usd') / ml.length : 0
@@ -524,82 +584,73 @@ function renderHome(animate) {
   const money = v => (rate ? brl0(v * rate) : usd(v))
   const plus = v => '+' + int(v)
   const cmp = [
-    ['user', 'Seguidores', sumOf(ml, 'new_followers'), sumOf(pSame, 'new_followers'), plus, 'g'],
-    ['usd', 'Por live', perLive, pPerLive, money, 'c'],
-    ['eye', 'Pico médio', avgOf(ml, 'peak_viewers'), avgOf(pAll, 'peak_viewers'), v => int(Math.round(v)), 'g'],
-    ['heart', 'Curtidas', sumOf(ml, 'likes'), sumOf(pSame, 'likes'), compact, 'g'],
+    ['user', 'Seguidores', sumOf(ml, 'new_followers'), sumOf(pSame, 'new_followers'), plus, 'new_followers'],
+    ['usd', 'Por live', perLive, pPerLive, money, 'rewards_usd'],
+    ['eye', 'Pico médio', avgOf(ml, 'peak_viewers'), avgOf(pAll, 'peak_viewers'), v => int(Math.round(v)), 'peak_viewers'],
+    ['heart', 'Curtidas', sumOf(ml, 'likes'), sumOf(pSame, 'likes'), compact, 'likes'],
   ]
-  const tile = ([icon, label, a, b, fmt, tone]) => {
-    const m = Math.max(a, b) || 1
-    const p = b ? Math.round((a - b) / b * 100) : null
-    const up = p == null || p >= 0
-    return `<div class="nb-t ${up ? '' : 'dn'}"><small><span class="si ${tone}">${ic(icon)}</span>${esc(label)}</small><b>${esc(fmt(a))}</b>
-      <span class="nb-mb" aria-hidden="true">${pAll.length ? `<i style="height:${(b / m * 100).toFixed(0)}%"></i>` : ''}<i style="height:${(a / m * 100).toFixed(0)}%"></i></span>
-      ${pAll.length ? `<span class="nb-prev">${p != null ? `<em class="${up ? 'u' : 'd'}">${up ? '↑' : '↓'} ${Math.abs(p)}%</em>` : ''}${esc(pAbbr)}: ${b ? esc(fmt(b)) : '—'}</span>` : ''}</div>`
+  const byDate = [...ml].sort((a, b) => a.date.localeCompare(b.date))
+  const tile = ([icon, label, a, b, fmt, key]) => {
+    const p = b ? Math.round((a - b) / b * 100) : null, down = p < 0
+    const line = sparkline(byDate.filter(l => l[key] != null).map(l => Number(l[key]) || 0), avgOf(pAll, key), down)
+    return `<div class="hm-card hm-t"><div class="hm-k"><span class="hm-i">${ic(icon)}</span>${esc(label)}</div><b class="hm-v">${esc(fmt(a))}</b>
+      ${pAll.length ? `<p class="hm-s">${p != null ? `<em class="${down ? 'd' : ''}">${p ? (down ? '↓ ' : '↑ ') : ''}${Math.abs(p)}%</em> ` : ''}${esc(pAbbr)} ${b ? esc(fmt(b)) : '—'}</p>` : ''}${line}</div>`
   }
 
   // últimas lives
   const bestId = [...ml].sort((a, b) => (b.diamonds || 0) - (a.diamonds || 0))[0]?.id
   const recent = lives.slice(0, 3)
-  const max = Math.max(...ml.map(l => Number(l.diamonds) || 0), ...recent.map(l => Number(l.diamonds) || 0), 1)
 
-  const tag = `${weekday(today()).toUpperCase()} · ${day} ${monShort(now).toUpperCase()}`
+  const tag = cap(now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', ''))
+  const pctTxt = `${int(Math.round(frac * 100))}%`, pctOf = goal ? 'da meta' : `de ${pName}`
+  const prints = cls => `<button type="button" class="${cls}" data-prints aria-label="Mandar prints">${ic('cam')}${cls === 'hm-prints' ? 'Prints' : ''}<i class="due" hidden></i></button>`
+  mini.innerHTML = `<div><b>${esc(int(gems))}</b>${ref ? `<span>${pctTxt} ${esc(pctOf)}</span>` : ''}</div>${prints('hm-mp')}`
   view.innerHTML = `
-    <div class="lx">
-      <section class="lx-hero">
-        <div class="lx-bar"><span>${esc(tag)}</span><button type="button" class="lx-prints" data-prints>${ic('cam')}Prints<i class="due" hidden></i></button></div>
-        <p class="lx-hi">${greet()}, <b>Galli</b></p>
-        <div class="lx-gauge">
-          <svg viewBox="0 0 300 165" aria-hidden="true">
-            <defs><linearGradient id="lxg" x1="0" x2="1"><stop offset="0" stop-color="#c6f59a" stop-opacity=".35"/><stop offset="1" stop-color="#c6f59a"/></linearGradient></defs>
-            <path d="M20 150 A130 130 0 0 1 280 150" fill="none" stroke="rgb(255 255 255 / .12)" stroke-width="2"/>
-            <path class="lx-arc" ${frac > 0 ? '' : 'visibility="hidden"'} d="M20 150 A130 130 0 0 1 280 150" fill="none" stroke="url(#lxg)" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="${(Math.min(frac, 1) * 100).toFixed(2)} 100"/>
-            ${exp ? `<circle cx="${exp[0].toFixed(1)}" cy="${exp[1].toFixed(1)}" r="4" fill="#0a5640" stroke="#e2742f" stroke-width="2"/>` : ''}
-            <g class="lx-dot" ${ref ? '' : 'visibility="hidden"'} transform="translate(${dot[0].toFixed(1)} ${dot[1].toFixed(1)})"><circle r="12" fill="#c6f59a" opacity=".18"/><circle r="6" fill="#c6f59a"/></g>
-          </svg>
-          <div class="lx-num"><small>DIAMANTES · ${esc(mName.toUpperCase())}</small><b class="lx-n">${esc(int(gems))}</b>${ref ? `<span class="lx-pct"><i>${int(Math.round(frac * 100))}%</i>${goal ? 'da meta' : `de ${esc(pName)}`}</span>` : ''}</div>
-          <div class="lx-ends"><span>0</span>${exp ? '<span class="lx-tick"><i></i>esperado hoje</span>' : '<span></span>'}<button type="button" class="lx-goal" data-goal>${ic('target')}<b>${goal ? esc(goalLabel(goal.diamonds)) : 'Definir meta'}</b>${ic('pen')}</button></div>
-        </div>
-        <div class="lx-glass">
-          <div><small><i>${ic('usd')}</i>saldo do mês</small><b class="num">${esc(rate ? brl0(net * rate) : usd(net))}</b></div>
-          <div><small><i>${ic('live')}</i>lives</small><b class="num">${ml.length}</b></div>
-          <div><small><i>${ic('clock')}</i>ao vivo</small><b class="num">${esc(hours(mins))}</b></div>
+    <div class="lx hm">
+      <section class="hm-hero">
+        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hm-in">
+          <div class="hm-bar"><p><small>${esc(tag)}</small>${greet()}, <b>Galli</b></p>${prints('hm-prints')}</div>
+          <div class="hm-arc">${goalArc(frac, exp, ref > 0)}
+            <div class="hm-num"><small>diamantes em ${esc(mName)}</small><b class="lx-n">${esc(int(gems))}</b>${ref ? `<span class="lx-pct"><i>${pctTxt}</i>${esc(pctOf)}</span>` : ''}</div>
+          </div>
+          <div class="hm-under"><span>${goal ? '<i></i>esperado para hoje' : ''}</span><button type="button" class="hm-goal" data-goal aria-label="${goal ? 'Editar a meta do mês' : 'Definir a meta do mês'}">${goal ? esc(goalLabel(goal.diamonds)) : 'Definir meta'}${ic('pen')}</button></div>
+          <div class="hm-glass">
+            <div><small>${ic('usd')}saldo do mês</small><b>${esc(rate ? brl0(net * rate) : usd(net))}</b></div>
+            <div><small>${ic('live')}lives</small><b>${ml.length}</b></div>
+            <div><small>${ic('clock')}ao vivo</small><b>${esc(hours(mins))}</b></div>
+          </div>
         </div>
       </section>
 
-      <section class="lx-sheet">
-        <div class="lx-lead">
-          <small>O MÊS ATÉ AGORA</small>
-          <p>${lead}</p>
-          <div class="lx-hint">${ic('target')}${hint}<button type="button" data-goal>${goal ? 'Editar meta' : 'Definir meta'}</button></div>
-        </div>
-        <div class="nx">
-          <button type="button" class="cx-teaser" data-career aria-label="Abrir sua carreira">
-            <span class="cx-ic">${ic('trophy')}</span>
-            <span class="cx-t"><small>SUA CARREIRA</small><b>${esc(int(life.diamonds))}</b><span>${esc(lifeSub)}</span></span>
-            <span class="cx-go">${ic('chev')}</span>
-            ${lf.goal ? `<i class="cx-line"><i style="width:${Math.min(life.diamonds / lf.goal * 100, 100).toFixed(1)}%"></i></i>` : ''}
-          </button>
-          <div class="nx-card nx-fx">
-            <span class="si c">${ic('usd')}</span>
-            <div><small>${payout?.source === 'saque' ? 'Dólar do saque' : 'Dólar estimado'}</small><b class="num">${rate ? esc(brlRate(rate)) : '—'}</b></div>
-            <div><small>Comercial hoje${state.rate?.source === 'Banco Central' ? ' (BC)' : ''}</small><b class="num">${commercial ? esc(`R$ ${dec(commercial, 2)}`) : '—'}</b></div>
-            ${fxNote ? `<p>${fxNote}</p>` : ''}
+      <section class="lx-sheet hm-sheet">
+        <p class="hm-lead">${lead}</p>
+        <div class="hm-grid">
+          <div class="hm-card hm-wide hm-cash">
+            <div class="hm-k"><span class="hm-i">${ic('gem')}</span>Disponível para sacar${L.snap ? `<small>print de ${esc(shortDate(L.snap.taken_at))}</small>` : ''}</div>
+            ${L.snap ? `<div><b class="hm-v">${esc(usd(L.available))}</b><p class="hm-s">${esc(cashSub)}</p></div><button type="button" class="hm-go" data-withdraw>Sacar</button>`
+              : `<p class="hm-s">Mande o print de Upcoming rewards para o app saber o seu saldo.</p><button type="button" class="hm-go" data-prints>Mandar</button>`}
           </div>
-          ${ml.length || pAll.length ? `<div class="nx-h"><small>${pAll.length ? `COMPARADO A ${esc(pName.toUpperCase())}` : `${esc(mName.toUpperCase())} ATÉ AGORA`}</small>${pAll.length ? `<small>ATÉ DIA ${day}</small>` : ''}</div>
-          <div class="nb-grid">${cmp.map(tile).join('')}</div>
-          ${pAll.length ? `<div class="nb-leg"><span><u></u>${esc(pName)}</span><span><i></i>${esc(mName)}</span></div>` : ''}` : ''}
-          <div class="nx-h"><small>ÚLTIMAS LIVES</small><button type="button" class="nx-all" data-go-lives>Ver todas${ic('chev')}</button></div>
-          ${lives.length ? `<div class="nb-lives">${recent.map(l => liveCard(l, max, bestId)).join('')}</div>` : empty('Nenhuma live registrada.', 'lives')}
+          <div class="hm-card hm-p"><div class="hm-k"><span class="hm-i">${ic('cal')}</span>Semanal</div><b class="hm-v">${L.upcoming?.usd ? esc(usd(L.upcoming.usd)) : '—'}</b><p class="hm-s">${L.snap ? 'cai na segunda, 1h' : 'aparece com o print'}</p></div>
+          <div class="hm-card hm-p"><div class="hm-k"><span class="hm-i">${ic('usd')}</span>Dólar</div><b class="hm-v">${rate ? `R$ ${esc(dec(rate, 2))}` : '—'}</b><p class="hm-s">${commercial ? `comercial a R$ ${esc(dec(commercial, 2))}` : 'comercial: sem conexão'}</p></div>
+          <button type="button" class="hm-car hm-wide" data-career aria-label="Abrir sua carreira">
+            <span><span class="hm-k"><span class="hm-i">${ic('trophy')}</span>Sua carreira</span><b class="hm-v">${esc(int(life.diamonds))}</b><span class="hm-s">${esc(lifeSub)}</span></span>
+            ${lf.goal ? `<svg class="hm-ring" viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="31"/><circle class="fg" cx="37" cy="37" r="31" pathLength="100" stroke-dasharray="${lifePct.toFixed(1)} 100" transform="rotate(-90 37 37)"/><text x="37" y="42.5" text-anchor="middle">${int(Math.floor(lifePct))}%</text></svg>` : ic('chev')}
+          </button>
         </div>
-        <button id="logout" class="btn ghost lx-out">Sair</button>
+        ${ml.length ? `<div class="hm-h"><h3>${pAll.length ? `Comparado a ${esc(pName)}` : `${esc(cap(mName))} até agora`}</h3>${pAll.length ? `<span>até dia ${day}</span>` : ''}</div>
+        <div class="hm-grid">${cmp.map(tile).join('')}</div>` : ''}
+        <div class="hm-h"><h3>Últimas lives</h3><button type="button" data-go-lives>Ver todas</button></div>
+        ${lives.length ? recent.map(l => liveCard(l, bestId)).join('') : empty('Nenhuma live registrada.', 'lives')}
+        <button id="logout" class="btn ghost hm-out">Sair</button>
       </section>
     </div>`
   bindList(view)
   if (animate) reveal(view)
   lxAnim(view, frac, gems, animate)
   updateDue()
-  view.querySelector('[data-prints]').addEventListener('click', openPrints)
+  document.querySelectorAll('#view [data-prints], .hm-mini [data-prints]').forEach(b => b.addEventListener('click', openPrints))
+  view.querySelector('[data-withdraw]')?.addEventListener('click', () => { state.rtab = 'saldo'; state.toWithdraw = true; go('rewards') })
   view.querySelectorAll('[data-goal]').forEach(b => b.addEventListener('click', () => openGoal(ym)))
   view.querySelector('[data-career]').addEventListener('click', () => go('career'))
   if (goal && gems >= goal.diamonds) {
@@ -613,14 +664,14 @@ function renderHome(animate) {
 // o arco sobe do zero até onde você está, com o ponto acompanhando e o número e a % contando junto
 function lxAnim(root, frac, total, animate) {
   if (!animate || still() || !total) return
-  const arc = root.querySelector('.lx-arc'), dot = root.querySelector('.lx-dot'), num = root.querySelector('.lx-n'), pct = root.querySelector('.lx-pct i')
-  const target = Math.min(frac, 1), t0 = performance.now(), dur = 1600
+  const arc = root.querySelector('.hm-msk'), dot = root.querySelector('.hm-dot'), ticks = root.querySelectorAll('.hm-ticks line'), num = root.querySelector('.lx-n'), pct = root.querySelector('.lx-pct i')
+  const target = Math.min(frac, 1), t0 = performance.now(), dur = 1700
   const ease = t => 1 - (1 - t) ** 4
   const step = t => {
-    const k = Math.min((t - t0) / dur, 1), e = ease(k)
-    arc.setAttribute('stroke-dasharray', `${(target * e * 100).toFixed(2)} 100`)
-    const [x, y] = arcPt(target * e)
-    dot.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`)
+    const k = Math.min(Math.max(t - t0, 0) / dur, 1), e = ease(k), f = target * e
+    arc.setAttribute('stroke-dasharray', arcDash(f))
+    dot.setAttribute('transform', `translate(${arcPt(f).join(' ')})`)
+    ticks.forEach((x, i) => x.classList.toggle('on', f > 0 && i / 62 <= f))
     num.textContent = int(Math.round(total * e))
     if (pct) pct.textContent = `${int(Math.round(frac * 100 * e))}%`
     if (k < 1) requestAnimationFrame(step)
@@ -823,7 +874,7 @@ function celebrate(goal, ym, again = false) {
 }
 
 // cartões aparecem ao rolar, em cascata; as linhas de dentro entram uma por uma e os gráficos só se formam quando aparecem
-const REVEAL = '.st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .nb-grid, .nb-lc, .ls-best, .ls-list, .ls-wk, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
+const REVEAL = '.hm-lead, .hm-card, .hm-car, .hm-h, .st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .ls-best, .ls-list, .ls-wk, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
 function reveal(root) {
   root.querySelectorAll('[data-count]').forEach(countUp)
   root.querySelectorAll('.lv .crown, .rec.new .rt svg').forEach(x => x.classList.add('wiggle'))
@@ -1814,6 +1865,8 @@ function renderRewards(animate) {
   slideTo(view.querySelector('.seg.slider'), Object.keys(SUB_TABS).indexOf(state.rtab)); state.rtabPrev = null
   ;({ saldo: bindSaldo, missoes: bindMissoes, limite: bindLimite, regras: () => {} })[state.rtab](view, ctx)
   if (animate) reveal(view)
+  // veio do botão Sacar do Início: desce até o Registrar saque
+  if (state.toWithdraw) { state.toWithdraw = false; view.querySelector('#w-form')?.scrollIntoView({ block: 'start' }) }
 }
 
 const noPrint = () => `
