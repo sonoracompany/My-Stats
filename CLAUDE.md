@@ -115,6 +115,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Números grandes com K e M no app inteiro** (`compact`, `mil1`, `goalLabel`, `usdK`): 1,96M, 59,6K, US$ 7,8K.
 - Prévia: `design/preview.html` (telas "✦ Início · Redesign total", "✦ Carreira · tela nova", "✦ Lives · A/B/C", "✦ Lives · Página da live", "✦ Estatísticas · A/B/C", "✦ Estatísticas · Seus vídeos").
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico"). O Início está
-  pronto (prévia em `design/v3.html`). **Próximo passo:** levar o mesmo estilo (`hm-*`) para Lives, Estatísticas, Recompensas e Carreira,
-  uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  pronto (prévia em `design/v3.html`). **Lives em prévia** (`design/v4.html`, o próprio app com dados de exemplo; o código pronto está em
+  `design/lives.patch`, **ainda não aprovado nem aplicado**: quando ele aprovar, `git apply design/lives.patch`, testar, publicar e apagar o patch).
+  Depois: Estatísticas, Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
