@@ -487,7 +487,7 @@ function lifeForecast(total, lives) {
 function liveCard(l, bestId) {
   const sub = [l.duration_min && hours(l.duration_min), l.rewards_usd != null && usd(l.rewards_usd)].filter(Boolean).join(' · ')
   const best = l.id === bestId, gems = Number(l.diamonds) || 0
-  return `<button type="button" class="hm-card hm-lv ${best ? 'best' : ''}" data-edit="lives" data-id="${l.id}">
+  return `<button type="button" class="hm-card hm-lv ${best ? 'hm-best' : ''}" data-edit="lives" data-id="${l.id}">
     <span class="hm-dt"><b>${+l.date.slice(8)}</b><small>${esc(weekday(l.date))}</small></span>
     <span class="hm-lt"><b>${esc(l.title || fmtDate(l.date))}</b><small>${esc(sub)}</small></span>
     <span class="hm-lg"><b>${l.diamonds != null ? esc(int(l.diamonds)) : '—'}</b><small>${best ? 'melhor do mês' : gems && l.duration_min ? `${esc(mil1(gems / l.duration_min * 60))} por hora` : ''}</small></span>
