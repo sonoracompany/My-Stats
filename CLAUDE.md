@@ -112,4 +112,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   Cuidado: a classe `top` é do cabeçalho antigo e fica escondida nas telas novas (`body.luxe .top`); não usar esse nome.
 - **Números grandes com K e M no app inteiro** (`compact`, `mil1`, `goalLabel`, `usdK`): 1,96M, 59,6K, US$ 7,8K.
 - Prévia: `design/preview.html` (telas "✦ Início · Redesign total", "✦ Carreira · tela nova", "✦ Lives · A/B/C", "✦ Lives · Página da live", "✦ Estatísticas · A/B/C", "✦ Estatísticas · Seus vídeos").
-- **Próximo passo:** redesenhar Recompensas no mesmo estilo, sempre com prévia antes.
+- **Em andamento (dez/2026): repaginação do app inteiro**, pedida pelo Galli no lugar de redesenhar só Recompensas. Prévia em
+  `design/v2.html` (protótipo navegável, todas as telas, claro e noite), **ainda não aprovada nem aplicada no app**. Ideia: o mês
+  como onda de som (uma barra por dia, passa o dedo para ver cada dia); cores chapadas; botão de prints no meio da barra de baixo;
+  comparativos só em Estatísticas; Recompensas numa página só (sem as 4 abas); live abre numa folha com os dados e "Editar".
