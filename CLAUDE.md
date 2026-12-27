@@ -112,7 +112,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   Cuidado: a classe `top` é do cabeçalho antigo e fica escondida nas telas novas (`body.luxe .top`); não usar esse nome.
 - **Números grandes com K e M no app inteiro** (`compact`, `mil1`, `goalLabel`, `usdK`): 1,96M, 59,6K, US$ 7,8K.
 - Prévia: `design/preview.html` (telas "✦ Início · Redesign total", "✦ Carreira · tela nova", "✦ Lives · A/B/C", "✦ Lives · Página da live", "✦ Estatísticas · A/B/C", "✦ Estatísticas · Seus vídeos").
-- **Em andamento (dez/2026): repaginação do app inteiro**, pedida pelo Galli no lugar de redesenhar só Recompensas. Prévia em
-  `design/v2.html` (protótipo navegável, todas as telas, claro e noite), **ainda não aprovada nem aplicada no app**. Ideia: o mês
-  como onda de som (uma barra por dia, passa o dedo para ver cada dia); cores chapadas; botão de prints no meio da barra de baixo;
-  comparativos só em Estatísticas; Recompensas numa página só (sem as 4 abas); live abre numa folha com os dados e "Editar".
+- **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico", com o visual
+  atual como base). A 1ª tentativa (mês como onda de som, cores chapadas, sem o arco) foi **rejeitada**: ele prefere a versão do app,
+  com o **arco**, brilho, vidro e profundidade. Não voltar para o visual chapado. 2ª tentativa em `design/v3.html`: só o Início, com três
+  versões do arco para escolher (A de luz, B dos dias, C três arcos). **Ainda não aprovada nem aplicada no app.**
