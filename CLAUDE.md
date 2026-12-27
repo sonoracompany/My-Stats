@@ -90,7 +90,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   (`goalArc`, `arcPt`, animado por `lxAnim`), faixa de vidro com saldo/lives/horas, frase do mês, cartões Disponível para sacar
   (botão Sacar leva a Recompensas → Registrar saque), Semanal, Dólar e Carreira, comparativos com linha de tendência
   (`sparkline`, a partir de 4 lives) e últimas lives. Ao rolar, desce a barrinha `hm-mini` com total, % e Prints.
-  **Laranja só** na melhor live do mês, no "esperado para hoje" e na Carreira (pedido dele). Recorde da carreira não existe, faltam dados.
+  **Laranja só** na melhor live do mês, no "esperado para hoje" e no **cartão da Carreira, inteiro em cobre** (pedido dele). Recorde da carreira não existe, faltam dados.
   A barra de abas agora mostra o nome das 4 abas.
 - **Tela Carreira** (`renderCareer`, rota `career`, abre pelo cartão do Início): total desde nov/2023, trilha de marcos até
   a meta do acumulado, ritmo e previsão, mês a mês, marcos e melhores meses. Ano a ano e datas dos marcos antigos não
