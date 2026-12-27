@@ -130,7 +130,8 @@ function rows(words) {
 // O Tesseract engole o ponto em números como "2.1K" (sai "21K"). O ponto é uma mancha pequena,
 // isolada e rente à base do número: procuramos essa mancha na imagem e devolvemos o ponto
 // depois de quantos dígitos houver à esquerda dela.
-const NO_POINT = /^(\d{2,})([KkMm])$/
+// Vale também com a moeda colada ("USD7.1K" lido como "USD71K").
+const NO_POINT = /^(USD|US\$)?(\d{2,})([KkMm])$/
 
 function decimalIndex(ctx, { x0, y0, x1, y1 }) {
   const w = x1 - x0
@@ -166,6 +167,118 @@ function decimalIndex(ctx, { x0, y0, x1, y1 }) {
   return parts.filter(p => p.ph > tallest * 0.6 && p.cx < dot.cx).length
 }
 
+// Resumo do mês (Key metrics, Viewer insights e Viewers from videos): na tela inteira, o Tesseract tropeça nos
+// números pequenos da direita ("5%" sai "59", "94%" sai "949%,", "7m54s" sai "7mS54s"). Cada valor é lido de novo
+// sozinho, em dois tamanhos e só com os caracteres que podem aparecer ali; vale o que a maioria das leituras disser.
+const MONTH_PRINT = /key metrics|viewer insights|viewers from videos|countries or regions/i
+const VALUES = [
+  { row: /^\W*(?:followers from past|joined from your|(?:13|18|25|35|45)\s?\D?\s?(?:17|24|34|44|54)\b|55\s?\+)/i, chars: '0123456789%', ok: /^(?:100|\d{1,2})%$/ },
+  { row: /average watch/i, chars: '0123456789hms', ok: /^(?:\d{1,2}h)?\d{1,2}m\d{1,2}s$/ },
+  { row: /estimated rewards/i, chars: 'USD0123456789.KM', ok: /^USD\d{1,3}(?:\.\d{1,2})?[KM]?$/ },
+  { row: /^\W*(?:views|unique viewers|active viewers|(?:peak|average) concurrent viewers|gifters|new followers|comments|shares|likes|diamonds)\W*$/i, list: true, chars: '0123456789.KM', ok: /^\d{1,3}(?:\.\d)?[KM]?$/ },
+]
+const COUNTRY = { row: /[A-Z][a-z]{3,}/, chars: VALUES[0].chars, ok: VALUES[0].ok }
+
+const bare = v => v.replace('.', '')
+
+// menor retângulo com tinta escura dentro de uma área (o número, sem as margens)
+function inkBox(ctx, x0, y0, x1, y1) {
+  const w = x1 - x0, px = ctx.getImageData(x0, y0, w, y1 - y0).data
+  const b = { x0: x1, y0: y1, x1: x0, y1: y0 }
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i] >= 128) continue
+    const x = x0 + (i / 4) % w, y = y0 + ((i / 4 / w) | 0)
+    if (x < b.x0) b.x0 = x; if (x + 1 > b.x1) b.x1 = x + 1
+    if (y < b.y0) b.y0 = y; if (y + 1 > b.y1) b.y1 = y + 1
+  }
+  return b
+}
+
+// Embaixo de cada porcentagem há uma barra: a parte azul é o valor. Medir a barra não depende de ler o número.
+// Devolve a porcentagem (com folga de ±1 pelas pontas arredondadas) ou null se a barra não aparece no print.
+function barPct(color, W, H, y0) {
+  const at = (x, y) => { const i = (y * W + x) * 4; return [color[i], color[i + 1], color[i + 2]] }
+  const from = Math.round(W * 0.06), to = Math.round(W * 0.94)
+  for (let y = y0; y < Math.min(H, y0 + W * 0.05); y++) {
+    let first = -1, last = -1, blue = 0, filled = 0
+    for (let x = from; x < to; x++) {
+      const [r, g, b] = at(x, y)
+      const isBlue = b > 170 && r < 90 && b - r > 110
+      const isTrack = r > 205 && r < 238 && Math.abs(r - g) < 8 && Math.abs(g - b) < 8
+      if (isBlue || isTrack) { if (first < 0) first = x; last = x; filled++; if (isBlue) blue++ }
+    }
+    const len = last - first + 1
+    // a barra vai de ponta a ponta do cartão, sem buracos (as bordas suaves das letras não contam)
+    if (first >= 0 && len > W * 0.8 && len < W * 0.875 && filled > len * 0.97) {
+      // linha do meio da barra (as pontas são redondas): alguns pixels abaixo da primeira
+      const mid = Math.min(H - 1, y + Math.round(W * 0.008))
+      let b2 = 0
+      for (let x = from; x < to; x++) { const [r, , b] = at(x, mid); if (b > 150 && r < 110 && b - r > 90) b2++ }
+      return Math.round(Math.max(blue, b2) / (W * 0.8545) * 100)
+    }
+  }
+  return null
+}
+
+async function rereadValues(worker, canvas, color, lines) {
+  const W = canvas.width
+  const main = canvas.getContext('2d', { willReadFrequently: true })
+  const crop = document.createElement('canvas')
+  const ctx = crop.getContext('2d')
+  let countries = false, list = false
+  try {
+    for (const row of lines) {
+      const label = row.filter(w => w.x < W * 0.6)
+      const name = label.map(w => w.text).join(' ')
+      if (/countries or regions/i.test(name)) { countries = true; continue }
+      if (/key metrics/i.test(name)) { list = true; continue }
+      const kind = VALUES.find(v => v.row.test(name)) || (countries && COUNTRY.row.test(name) ? COUNTRY : null)
+      // "Views", "Diamonds"… só valem na lista do Key metrics: na grade do topo o nome fica embaixo do número
+      if (!kind || !label.length || (kind.list && !list)) continue
+      const value = row.filter(w => w.x >= W * 0.6)
+      const box = value.length ? value : label
+      const h = Math.min(Math.max(...label.map(w => w.h)), W * 0.05)
+      const y0 = Math.round(Math.min(...box.map(w => w.y0)) - h * 0.35)
+      const y1 = Math.round(Math.max(...box.map(w => w.y1)) + h * (value.length ? 0.3 : 0.55))
+      const x0 = Math.round(W * 0.7), x1 = Math.round(W * (kind.chars.includes('%') ? 0.935 : 0.91))
+      await worker.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: kind.chars })
+      const votes = []
+      const first = value.map(w => w.text).join('')
+      if (kind.ok.test(first)) votes.push(first)
+      for (const size of [96, 64]) {
+        const k = size / (y1 - y0)
+        crop.width = Math.round((x1 - x0) * k) + 40; crop.height = size + 40
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, crop.width, crop.height)
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 20, 20, crop.width - 40, size)
+        const t = (await worker.recognize(crop)).data.text.replace(/\s/g, '')
+        if (kind.ok.test(t)) votes.push(t)
+        if (votes.length === 2 && bare(votes[0]) === bare(votes[1])) break   // as duas primeiras já concordam
+      }
+      const bar = kind.chars.includes('%') ? barPct(color, W, canvas.height, Math.round(Math.max(...label.map(w => w.y1)))) : null
+      if (bar != null) {
+        // fica a leitura que bate com a barra; se nenhuma bate, vale a barra
+        const near = votes.filter(v => Math.abs(parseInt(v, 10) - bar) <= 1)
+        votes.splice(0, votes.length, ...(near.length ? near : [`${bar}%`]))
+      }
+      if (!votes.length) continue
+      const count = v => votes.filter(x => bare(x) === bare(v)).length
+      // entre "8.1M" e "81M", vale o que tem ponto: a leitura perde ponto, não inventa
+      let best = [...votes].sort((a, b) => count(b) - count(a) || b.includes('.') - a.includes('.'))[0]
+      const m = best.match(NO_POINT)
+      if (m) {
+        const cur = (m[1] || '').length
+        const i = decimalIndex(main, inkBox(main, x0, y0, x1, y1)) - cur
+        if (i > 0 && i < m[2].length) best = `${m[1] || ''}${m[2].slice(0, i)}.${m[2].slice(i)}${m[3]}`
+      }
+      const at = value[0] || { x: x0, y0, y1, h, y: (y0 + y1) / 2 }
+      row.splice(0, row.length, ...label, { ...at, text: best })
+    }
+  } finally {
+    await worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' })
+  }
+}
+
 async function readImage(worker, file) {
   const { canvas, color, w } = await prepare(file)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -174,10 +287,12 @@ async function readImage(worker, file) {
   for (const word of words) {
     const m = word.text.match(NO_POINT)
     if (!m) continue
-    const i = decimalIndex(ctx, word.bbox)
-    if (i > 0 && i < m[1].length) word.text = `${m[1].slice(0, i)}.${m[1].slice(i)}${m[2]}`
+    const cur = m[1] || ''
+    const i = decimalIndex(ctx, word.bbox) - cur.length
+    if (i > 0 && i < m[2].length) word.text = `${cur}${m[2].slice(0, i)}.${m[2].slice(i)}${m[3]}`
   }
   const lines = rows(words)
+  if (MONTH_PRINT.test(lines.map(row => row.map(w => w.text).join(' ')).join('\n'))) await rereadValues(worker, canvas, color, lines)
   const text = lines.map(row => row.map(w => w.text).join(' ')).join('\n')
   const league = lines.findIndex(row => /ma[il1]nta[il1]n|league\s*\S{1,3}\s*for|for\s*7\s*d/i.test(row.map(w => w.text).join(' ')))
   const dayRow = lines.findIndex((row, i) => i > league && /d[a@]y\s*[1lI|7]/i.test(row.map(w => w.text).join(' ')))

@@ -263,6 +263,8 @@ export function isMonthPrint(text) {
 // Grade do topo do Overview: uma linha com os números e, embaixo, a linha com os nomes
 const GRID = [['views', /^views/i], ['diamonds', /^diamonds/i], ['duration_min', /^live duration/i], ['gifters', /^gifters/i],
   ['new_followers', /^new followers/i], ['comments', /^comments/i], ['shares', /^shares/i], ['likes', /^likes/i]]
+// guarda todas as leituras de cada número: o mesmo valor aparece em vários prints e o mergeMonth fica com a maioria
+const read = (out, k, v) => { out[k] ??= v; (out.reads[k] ??= []).push(v) }
 function grid(text, out) {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
   for (let i = 0; i < lines.length - 1; i++) {
@@ -277,11 +279,14 @@ function grid(text, out) {
     if (keys.length !== vals.length) continue
     keys.forEach((k, j) => {
       const v = vals[j].replace(/\s/g, '')
-      if (k === 'duration_min') { const h = v.match(/^(\d+)h$/); if (h) out[k] ??= Number(h[1]) * 60 }
-      else { const m = v.match(/^([\d.,]+)([KkMmBb])?$/); if (m) out[k] ??= kmb(m[1].replace(/,(?=\d{3}\b)/g, ''), m[2]) }
+      if (k === 'duration_min') { const h = v.match(/^(\d+)h$/); if (h) read(out, k, Number(h[1]) * 60) }
+      else { const m = v.match(/^([\d.,]+)([KkMmBb])?$/); if (m) read(out, k, kmb(m[1].replace(/,(?=\d{3}\b)/g, ''), m[2])) }
     })
   }
 }
+
+// linha de nome e valor do Key metrics
+const LISTED = /key metrics/i
 
 // "488.9K" → 488900; "2.6M" → 2600000; "304" → 304
 // O TikTok mostra no máximo uma casa decimal com K/M ("46.4K"); casa a mais é sujeira da leitura ("46.49K")
@@ -293,6 +298,7 @@ const kmb = (n, u) => {
 
 // Confere os diamantes do mês com as recompensas (US$ 0,01 por diamante × ~51%).
 // Se não baterem (ex.: "2.6M" lido como "3"), calcula pelas recompensas, arredondado como o TikTok mostra.
+const AGES = ['13-17', '18-24', '25-34', '35-44', '45-54', '55+']
 export function fixMonth(out) {
   if (out.rewards_usd) {
     const fits = (usd, gems) => { const r = gems ? usd / (gems * 0.01) : 0; return r >= 0.35 && r <= 0.7 }
@@ -307,12 +313,13 @@ export function fixMonth(out) {
         const g = out.rewards_usd / 0.0051
         const step = g >= 1e6 ? 1e5 : 1e2
         out.diamonds = Math.round(g / step) * step
+        doubt(out, 'diamonds')
       }
     }
   }
   // idade e países: as porcentagens somam 100. Um valor ilegível ("22%" lido como "2920,") sai do que falta para 100
   if (out.ages_guess) {
-    const all = ['13-17', '18-24', '25-34', '35-44', '45-54', '55+']
+    const all = AGES
     out.ages ||= {}
     for (const [k, v] of Object.entries(out.ages_guess)) {
       if (out.ages[k] != null) continue
@@ -336,7 +343,57 @@ export function fixMonth(out) {
   // Views e espectadores únicos vêm com o ponto; os outros são uma fração pequena deles: muito acima disso, era o ponto
   const base = { unique: out.unique_viewers || out.views * 0.9, views: out.views || out.unique_viewers }
   const cap = [['gifters', 'unique', 0.03], ['new_followers', 'unique', 0.02], ['active_viewers', 'unique', 0.08], ['comments', 'views', 0.4], ['shares', 'views', 0.06]]
-  for (const [k, b, max] of cap) while (out[k] && base[b] && out[k] > base[b] * max) out[k] = Math.round(out[k] / 10)
+  // só quando ele veio sem casa decimal ("41K"): "11.5K" foi lido com o ponto e, se passa do limite, é porque o mês foi bom
+  for (const [k, b, max] of cap) if (out[k] >= 1e4 && out[k] % 1000 === 0 && base[b] && out[k] > base[b] * max) { out[k] = Math.round(out[k] / 10); doubt(out, k) }
+  return out
+}
+const doubt = (out, k) => { out.doubts = [...new Set([...(out.doubts || []), k])] }
+
+// Junta os prints do mesmo mês. O mesmo número aparece em vários prints: fica a leitura da maioria.
+// O que não dá para garantir vai em `doubts` (a tela pede para conferir). Prints de meses diferentes não se misturam: `mixed`.
+export function mergeMonth(parsed) {
+  const out = {}, reads = {}, ages = {}, countries = {}
+  const push = (o, k, v) => (o[k] ??= []).push(v)
+  // a mais lida; no empate entre 8,1M e 81M, a menor (a leitura perde ponto, não inventa)
+  const vote = (list, key) => {
+    const n = new Map(); for (const v of list) n.set(v, (n.get(v) || 0) + 1)
+    const [a, b] = [...n].sort((x, y) => y[1] - x[1])
+    if (!b || a[1] > b[1]) return a[0]
+    const [lo, hi] = [a[0], b[0]].sort((x, y) => x - y)
+    if (hi !== lo * 10) doubt(out, key)
+    return hi === lo * 10 ? lo : a[0]
+  }
+  for (const p of parsed) for (const [k, v] of Object.entries(p)) {
+    if (k === 'reads') for (const [f, vs] of Object.entries(v)) for (const x of vs) push(reads, f, x)
+    else if (k === 'ages') for (const [a, x] of Object.entries(v)) push(ages, a, x)
+    else if (k === 'countries') for (const [c, x] of v) push(countries, c, x)
+    else if (k === 'ages_guess') out.ages_guess = { ...v, ...out.ages_guess }
+    else if (k === 'countries_guess') out.countries_guess = [...(out.countries_guess || []), ...v]
+    else if (k !== 'month' && !(k in p.reads)) out[k] = v
+  }
+  for (const [k, vs] of Object.entries(reads)) out[k] = vote(vs, k)
+  if (Object.keys(ages).length) out.ages = Object.fromEntries(Object.entries(ages).map(([k, v]) => [k, vote(v, 'ages')]))
+  if (Object.keys(countries).length) out.countries = Object.entries(countries).map(([k, v]) => [k, vote(v, 'countries')])
+  // o mês sai do período do topo ("Oct 1 - Oct 29"); sem ele, do eixo do gráfico
+  const months = [...new Set(parsed.filter(p => p.period).map(p => p.month))]
+  out.month = months[0] || parsed.find(p => p.month)?.month
+  if (months.length > 1) out.mixed = months
+  fixMonth(out)
+
+  // pares que somam 100: um completa o outro
+  for (const [a, b] of [['video_followers_pct', 'video_new_pct'], ['female_pct', 'male_pct']]) {
+    if (out[a] != null && out[b] == null) out[b] = 100 - out[a]
+    else if (out[b] != null && out[a] == null) out[a] = 100 - out[b]
+    if (out[a] != null && Math.abs(out[a] + out[b] - 100) > 1) doubt(out, a)
+  }
+  const total = o => o.reduce((x, y) => x + y, 0)
+  if (out.ages) {
+    const gone = AGES.filter(k => out.ages[k] == null && k !== '13-17')
+    if (gone.length === 1 && total(Object.values(out.ages)) < 100) out.ages[gone[0]] = 100 - total(Object.values(out.ages))
+    if (Math.abs(total(Object.values(out.ages)) - 100) > 2) doubt(out, 'ages')
+  }
+  // sem "Others", o print só mostrou o começo da lista
+  if (out.countries?.some(([k]) => k === 'Others') && Math.abs(total(out.countries.map(c => c[1])) - 100) > 2) doubt(out, 'countries')
   return out
 }
 
@@ -345,7 +402,7 @@ export function parseMonth(text, now = new Date()) {
   text = text.replace(/(?<![A-Za-z])S(?=\d)/g, '5').replace(/(?<![A-Za-z])[O](?=\d|\s?m\s?\d)/g, '0').replace(/[\[|](?=[a-z]{2})/g, 'I')
   // o ponto do número vira espaço: "26. 9K" (grade do topo) e "Comments 26 9K" (lista do Key metrics) = 26.9K
   text = text.replace(/\b(\d{1,3})\.\s(\d[KkMm])\b/g, '$1.$2').replace(/([A-Za-z]\s+\d{1,3})\s(\d[KkMm])\b/g, '$1.$2')
-  const out = {}
+  const out = { reads: {} }
   // período escolhido no topo ("Custom · Oct 1 - Oct 29"): é ele que diz o mês e até que dia vão os números
   const per = text.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\s*[-–—]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i)
   const dates = [...text.matchAll(MON_RX)]
@@ -362,7 +419,7 @@ export function parseMonth(text, now = new Date()) {
     out.month = `${year}-${String(m).padStart(2, '0')}`
   }
   const num = label => {
-    const r = text.match(new RegExp(label + '[^\\d\\n]*?(\\d[\\d.,]*)\\s?([KkMmBb])?\\b', 'i'))
+    const r = text.match(new RegExp('^(?:\\W|\\w{1,2}\\s)*' + label + '\\W+(\\d[\\d.,]*)\\s?([KkMmBb])?(?![\\w.])', 'im'))
     return r ? kmb(r[1].replace(/,(?=\d{3}\b)/g, ''), r[2]) : null
   }
   const fields = {
@@ -371,16 +428,17 @@ export function parseMonth(text, now = new Date()) {
     shares: 'shares', likes: 'likes', diamonds: '\\bdiamonds',
   }
   grid(text, out)
-  for (const [k, label] of Object.entries(fields)) { if (out[k] != null) continue; const v = num(label); if (v != null) out[k] = v }
+  for (const [k, label] of Object.entries(fields)) { const v = out.reads[k] && !LISTED.test(text) ? null : num(label); if (v != null) read(out, k, v) }
   const rw = text.match(/estimated rewards\s*(?:US\$|USD)\s?([\d.,]+)\s?([KkMm])?/i)
-  if (rw) out.rewards_usd = kmb(rw[1], rw[2])
-  const w = text.match(/average watch duration\s*(?:(\d+)\s?m)?\s*(\d+)\s?s/i)
-  if (w) out.avg_watch_sec = (Number(w[1]) || 0) * 60 + Number(w[2])
+  if (rw) read(out, 'rewards_usd', kmb(rw[1], rw[2]))
+  // "7mS54s": o 5 sai dobrado como "S5"
+  const w = text.replace(/(\d\s?m\s?)S(?=\d{2}\s?s)/g, '$1').match(/average watch duration\s*(?:(\d+)\s?h)?\s*(?:(\d+)\s?m)?\s*(\d+)\s?s/i)
+  if (w && +w[3] < 60) read(out, 'avg_watch_sec', (Number(w[1]) || 0) * 3600 + (Number(w[2]) || 0) * 60 + Number(w[3]))
   const h = text.match(/(\d+)\s?h\b[^\n]*\n?[^\n]*live duration/i)
-  if (h) out.duration_min = Number(h[1]) * 60
+  if (h && !out.reads.duration_min) read(out, 'duration_min', Number(h[1]) * 60)
 
   // Viewers from videos: quantos entraram na live depois de ver um vídeo, e de onde
-  const vj = text.match(/([\d.,]+)\s*joined after watching/i)
+  const vj = text.replace(/(\d)[.,]?\s(?=\d{3}\s*joined)/, '$1').match(/([\d.,]+)\s*joined after watching/i)
   if (vj) out.video_joined = Number(vj[1].replace(/[.,]/g, ''))
   const vf = text.match(/followers from past videos[^\d\n]*(\d{1,3})\s?%/i)
   if (vf && +vf[1] <= 100) out.video_followers_pct = +vf[1]
@@ -405,10 +463,12 @@ export function parseMonth(text, now = new Date()) {
     const countries = [], unsure = []
     // a bandeira vira letras soltas na leitura ("ER United Kingdom", "A Philippines"): procura o nome do país dentro da linha
     for (const line of cs.split('\n')) {
-      const r = line.match(/([A-Z][a-z]+(?: (?:of|and|the|[A-Z][a-z]+))*)\s+(\d{1,3})(\s?%)?\s*$/)
+      const r = line.match(/([A-Zl][a-z]+(?: (?:of|and|the|[A-Z][a-z]+))*)\s+(\d{1,3})(\s?%)?\s*$/)
       if (!r) continue
       const full = r[1].replace(/ of America$/, '')
-      const name = KNOWN.find(k => full.endsWith(k)) || full.replace(/^(?:[A-Z][A-Za-z]{0,2}\s)+/, '')
+      // "Italy" com L minúsculo no começo ("ltaly"): I e l são iguais para a leitura
+      const same = v => v.toLowerCase().replace(/l/g, 'i')
+      const name = KNOWN.find(k => same(full).endsWith(same(k))) || full.replace(/^(?:[A-Z][A-Za-z]{0,2}\s)+/, '')
       if (r[3]) countries.push([name, Number(r[2])])
       // sem o "%": ele costuma virar um 9 no fim ("5%" lido como "59")
       else if (KNOWN.includes(name)) unsure.push([name, r[2].length > 1 && /9$/.test(r[2]) ? Math.floor(r[2] / 10) : Number(r[2])])
