@@ -67,6 +67,13 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   diamantes ficam muito longe das lives registradas no mês. E `summaryOf` ignora diamantes/recompensas de um resumo salvo
   que seja impossível perto das lives (rende 3× mais por hora que elas, ou 5× o total com 8+ lives): um erro antigo salvo
   não estraga Lives/Estatísticas/Carreira.
+  **Dez/2026 — segunda leitura:** nos prints do resumo, `rereadValues` (`ocr.js`) lê cada valor de novo, sozinho e só com os
+  caracteres possíveis, e confere as porcentagens medindo a barra azul (`barPct`); `NO_POINT` aceita "USD71K". `mergeMonth`
+  (`tiktok.js`) junta os prints por maioria, completa pares que somam 100% e devolve `doubts` (campos marcados em vermelho na
+  conferência) e `mixed` (prints de meses diferentes: não deixa salvar). Testado com os prints de nov e dez em 8 variações de
+  tamanho/qualidade: todos os campos certos.
+  **Mesma conta em todas as telas:** `monthStats` = resumo + lives depois do fim do período do print; se a diferença para a soma
+  das lives cabe no arredondamento do TikTok, vale a soma exata das lives. Início, Lives, Estatísticas e `monthGems` usam ela.
   Para depurar, rode o `ocr.js` de verdade no Chromium do Playwright com o tesseract.js do npm (o jsdelivr é bloqueado aqui):
   `npm i tesseract.js@5.1.1 @tesseract.js-data/eng` e redirecione `cdn.jsdelivr.net/npm/<pacote>/<arquivo>` para o node_modules.
 - Uma live do mesmo dia do print de Upcoming rewards não soma de novo no saldo (o print já inclui).

@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'
-import { parseTikTok, parseWeekly, isWeeklyPrint, isMonthPrint, parseMonth, fixMonth } from './tiktok.js?v=__V__'
+import { parseTikTok, parseWeekly, isWeeklyPrint, isMonthPrint, parseMonth, mergeMonth } from './tiktok.js?v=__V__'
 import { readEach } from './ocr.js?v=__V__'
 import { WITHDRAW_FEE_USD, livePct, daysPct, weekStartOf, weekEndOf, weekDays, payoutRate, ledger, monthEarned, limitFor, LIMIT_TIERS, lifetime } from './rewards.js?v=__V__'
 
@@ -420,9 +420,10 @@ const goalLabel = v => (v >= 1e6 ? `${dec(v / 1e6, 2).replace(/,?0+$/, '')}M` : 
 // por extenso, nos marcos: "1 milhão", "25 milhões"
 const millions = v => (v === 1e6 ? '1 milhão' : `${dec(v / 1e6, 2).replace(/,?0+$/, '')} milhões`)
 // dólares curtos: US$ 7.853 → "US$ 7,9K"
+const watchTime = v => { const t = Math.round(v); return t < 60 ? `${t} s` : `${Math.floor(t / 60)}m${String(t % 60).padStart(2, '0')}s` }
 const usdK = v => (v >= 1e3 ? `US$ ${dec(v / 1e3, 1).replace(/,0$/, '')}K` : usd0(Math.round(v)))
-// diamantes do mês: lives registradas ou o resumo do TikTok, o que for maior
-const monthGems = (lives, ym) => Math.max(sumOf(lives.filter(l => l.date?.startsWith(ym)), 'diamonds'), Number(summaryOf(ym)?.diamonds) || 0)
+// diamantes do mês: a mesma conta de monthStats (lives registradas ou o resumo do TikTok + lives depois dele)
+const monthGems = (lives, ym) => monthStats(lives, ym).gems
 
 // Meta do acumulado: no ritmo dos últimos 3 meses fechados, quando chega
 function lifeForecast(total, lives) {
@@ -466,9 +467,8 @@ function renderHome(animate) {
   const pSame = pAll.filter(l => +l.date.slice(8) <= day)   // mês passado até o mesmo dia
   const saques = withdrawals.filter(w => w.date?.startsWith(ym)).length
 
-  const gems = sumOf(ml, 'diamonds')
-  const mins = sumOf(ml, 'duration_min')
-  const rewards = sumOf(ml, 'rewards_usd')
+  // a mesma conta de Lives e Estatísticas (resumo do TikTok + lives depois dele), para as telas não discordarem
+  const { gems, min: mins, usd: rewards } = monthStats(lives, ym)
   const net = Math.max(rewards - saques * WITHDRAW_FEE_USD, 0)
   const commercial = state.rate?.commercial
   const payout = payoutRate(withdrawals, commercial)
@@ -519,7 +519,7 @@ function renderHome(animate) {
       : !commercial ? 'Dólar comercial: sem conexão agora' : ''
 
   // comparativos com o mês passado
-  const perLive = ml.length ? rewards / ml.length : 0
+  const perLive = ml.length ? sumOf(ml, 'rewards_usd') / ml.length : 0
   const pPerLive = pAll.length ? sumOf(pAll, 'rewards_usd') / pAll.length : 0
   const money = v => (rate ? brl0(v * rate) : usd(v))
   const plus = v => '+' + int(v)
@@ -1059,13 +1059,19 @@ const shortDay = d => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekd
 function monthStats(lives, month, livesOnly = false) {
   const ls = lives.filter(l => l.date?.startsWith(month))
   const sum = livesOnly ? null : summaryOf(month)
-  const fromSummary = !!sum?.diamonds && sum.diamonds > sumOf(ls, 'diamonds')
+  // o print vai até um dia do mês: as lives feitas depois dele somam por cima
+  const late = sum?.period ? ls.filter(l => l.date > sum.period[1]) : []
+  const plus = k => sumOf(late, k)
+  // o TikTok arredonda (3.5M pode ser 3,46M): se a diferença cabe no arredondamento, vale a soma exata das lives
+  const slack = sum?.diamonds >= 1e6 ? 5e4 : sum?.diamonds >= 1e3 ? 50 : 0
+  const fromSummary = !!sum?.diamonds && sum.diamonds + plus('diamonds') > sumOf(ls, 'diamonds') + slack
   const agg = fromSummary ? [sum] : ls
   const total = k => sumOf(agg, k)
   const days = new Set(ls.map(l => l.date)).size
-  const gems = total('diamonds')
-  const min = total('duration_min')
-  return { ls, agg, fromSummary, days, gems, min, usd: total('rewards_usd'),
+  const extra = k => (fromSummary ? plus(k) : 0)
+  const gems = total('diamonds') + extra('diamonds')
+  const min = total('duration_min') + extra('duration_min')
+  return { ls, agg, fromSummary, days, gems, min, usd: total('rewards_usd') + extra('rewards_usd'),
     perDay: fromSummary ? null : days ? gems / days : 0, perHour: min ? gems / (min / 60) : null, perLive: fromSummary ? null : ls.length ? gems / ls.length : 0 }
 }
 // Resumo do mês salvo. Trava: se os diamantes do resumo forem impossíveis perto das lives registradas
@@ -1253,7 +1259,7 @@ function renderLive(animate) {
   const tiles = list => list.filter(([, v]) => v != null && !Number.isNaN(v)).map(([label, v]) => `<div><small>${label}</small><b>${esc(v)}</b></div>`).join('')
   const pub = tiles([
     ['Visualizações', l.views != null ? mil1(l.views) : null], ['Espectadores', l.unique_viewers != null ? mil1(l.unique_viewers) : null], ['Ativos', l.active_viewers != null ? mil1(l.active_viewers) : null],
-    ['Pico', l.peak_viewers != null ? int(l.peak_viewers) : null], ['Média ao vivo', l.avg_viewers != null ? int(l.avg_viewers) : null], ['Tempo médio', l.avg_watch_sec != null ? `${int(l.avg_watch_sec)} s` : null]])
+    ['Pico', l.peak_viewers != null ? int(l.peak_viewers) : null], ['Média ao vivo', l.avg_viewers != null ? int(l.avg_viewers) : null], ['Tempo médio', l.avg_watch_sec != null ? watchTime(l.avg_watch_sec) : null]])
   const eng = tiles([
     ['Curtidas', l.likes != null ? mil1(l.likes) : null], ['Comentários', l.comments != null ? mil1(l.comments) : null], ['Compartilha&shy;mentos', l.shares != null ? mil1(l.shares) : null],
     ['Presentea&shy;dores', l.gifters != null ? int(l.gifters) : null], ['💎 por presenteador', l.gifters ? int(Math.round(gems / l.gifters)) : null], ['💎 por espectador', l.unique_viewers ? dec(gems / l.unique_viewers, 2) : null]])
@@ -1430,10 +1436,10 @@ function retentionCard(s, prev, ym) {
   const d = before && !mixed ? Math.round(cur - before) : null
   const pName = monthWord(prevYm(ym))
   const top = Math.max(cur, before) * 1.15
-  const bar = (label, v, on) => `<div class="cx-yr ${on ? 'cx-cur' : ''}"><span>${esc(label)}</span><i><i style="width:${(v / top * 100).toFixed(1)}%"></i></i><b>${Math.round(v)} s</b></div>`
+  const bar = (label, v, on) => `<div class="cx-yr ${on ? 'cx-cur' : ''}"><span>${esc(label)}</span><i><i style="width:${(v / top * 100).toFixed(1)}%"></i></i><b>${watchTime(v)}</b></div>`
   const peak = avgOf(s.agg, 'peak_viewers'), pPeak = prev && !mixed ? avgOf(prev.agg, 'peak_viewers') : 0
   return `<div class="lx-block">${stH('RETENÇÃO')}<div class="nx-card st-ret">
-    <div class="st-rh"><div><small>TEMPO MÉDIO ASSISTIDO</small><b>${Math.round(cur)} s</b></div>${d != null ? `<em class="${d >= 0 ? 'u' : 'd'}">${d >= 0 ? '↑' : '↓'} ${Math.abs(d)} s vs ${esc(pName)}</em>` : ''}</div>
+    <div class="st-rh"><div><small>TEMPO MÉDIO ASSISTIDO</small><b>${watchTime(cur)}</b></div>${d != null ? `<em class="${d >= 0 ? 'u' : 'd'}">${d >= 0 ? '↑' : '↓'} ${watchTime(Math.abs(d))} vs ${esc(pName)}</em>` : ''}</div>
     ${before ? bar(pName, before, false) : ''}${bar(monthWord(ym), cur, true)}
     ${peak ? `<div class="st-kv"><span>Pico médio por live</span><b>${esc(int(Math.round(peak)))}${pPeak ? ` <small>(${esc(pName.slice(0, 3))}.: ${esc(int(Math.round(pPeak)))})</small>` : ''}</b></div>` : ''}
   </div>${mixed ? stNote('cal', `${esc(cap(monthWord(s.fromSummary ? ym : prevYm(ym))))} vem do resumo do mês do TikTok, que mede o tempo médio de um jeito diferente da média das lives.`) : s.fromSummary ? stNote('cal', 'Do resumo do mês do TikTok.') : ''}</div>`
@@ -1486,7 +1492,7 @@ function recordsCard(lives) {
   const top = k => lives.filter(l => Number(l[k]) > 0).reduce((a, l) => (!a || Number(l[k]) > Number(a[k]) ? l : a), null)
   const byMonth = {}
   for (const l of lives) if (l.date) byMonth[l.date.slice(0, 7)] = (byMonth[l.date.slice(0, 7)] || 0) + (Number(l.diamonds) || 0)
-  for (const r of state.data.summaries || []) { const g = summaryOf(r.month)?.diamonds; if (g) byMonth[r.month] = Math.max(byMonth[r.month] || 0, g) }
+  for (const r of state.data.summaries || []) { const g = monthGems(lives, r.month); if (g) byMonth[r.month] = g }
   const bestMonth = Object.entries(byMonth).sort((a, b) => b[1] - a[1])[0]
   const days = [...new Set(lives.map(l => l.date).filter(Boolean))].sort()
   let best = 0, run = 0, bestEnd = null
@@ -2179,41 +2185,42 @@ function mergeCountries(a = [], b = [], sameBatch = false) {
 }
 const AGE_ORDER = ['13-17', '18-24', '25-34', '35-44', '45-54', '55+']
 
-function showMonth(result, texts) {
-  const parsed = texts.map(t => parseMonth(t))
-  const data = {}
-  for (const p of parsed) for (const [k, v] of Object.entries(p)) {
-    if (k === 'ages') data.ages = { ...data.ages, ...v }   // vários prints da mesma tela rolada se completam
-    else if (k === 'ages_guess') data.ages_guess = { ...v, ...data.ages_guess }
-    else if (k === 'countries_guess') data.countries_guess = [...(data.countries_guess || []), ...v]
-    else if (k === 'countries') data.countries = mergeCountries(data.countries, v, true)
-    else if (k === 'period') data.period = v
-    else if (k !== 'month') data[k] = v
-  }
-  fixMonth(data)
-  // prints de público não têm data: sem o gráfico do mês junto, vão para o mês atual
-  // o mês sai do período do topo do print ("Oct 1 - Oct 29"); sem ele, do eixo do gráfico; sem nada, o mês atual
-  const month = parsed.find(p => p.period)?.month || parsed.find(p => p.month)?.month || today().slice(0, 7)
+function showMonth(result, texts) {   // `doubts`: campos que a leitura não garantiu
+  const { month: read, mixed, doubts = [], ...data } = mergeMonth(texts.map(t => parseMonth(t)))
+  // prints de dois meses juntos dariam um resumo misturado
+  if (mixed) return result.insertAdjacentHTML('beforeend', `<div class="card"><h3>Resumo do mês</h3><p class="small neg">Esses prints são de meses diferentes (${esc(mixed.map(monthWord).join(' e '))}). Mande um mês de cada vez.</p></div>`)
+  // prints de público não têm data: sem o topo do Overview ou o gráfico do mês junto, vão para o mês atual
+  const month = read || today().slice(0, 7)
   const dm = d => `${d.slice(8)}/${d.slice(5, 7)}`
   const period = data.period ? `${dm(data.period[0])} a ${dm(data.period[1])}` : null
   const spans = data.period && data.period[0].slice(0, 7) !== data.period[1].slice(0, 7)
-  const metrics = MONTH_FIELDS.filter(([k]) => data[k] != null)
-  const aud = [data.video_followers_pct != null && `vídeos ${data.video_followers_pct}/${data.video_new_pct ?? 100 - data.video_followers_pct}`, data.female_pct != null && `gênero ${data.female_pct}/${data.male_pct}`, data.ages && `${Object.keys(data.ages).length} faixas de idade`, data.countries && `${data.countries.length} países`].filter(Boolean)
+  const got = MONTH_FIELDS.filter(([k]) => data[k] != null)
+  // com os prints do Key metrics, mostra todos os campos: o que não foi lido aparece vazio e marcado, para preencher
+  const metrics = got.length >= 5 ? MONTH_FIELDS : got
+  const lost = metrics.filter(([k]) => data[k] == null)
+  const unsure = metrics.filter(([k]) => doubts.includes(k))
+  const pair = (a, b) => `${data[a]}% · ${data[b]}%`
+  const aud = [
+    data.video_followers_pct != null && ['Seguidores de vídeos · dos vídeos', pair('video_followers_pct', 'video_new_pct'), 'video_followers_pct'],
+    data.female_pct != null && ['Mulheres · homens', pair('female_pct', 'male_pct'), 'female_pct'],
+    data.ages && ['Idade', AGE_ORDER.filter(k => data.ages[k] != null).map(k => `${k.replace('-', '–')}: ${data.ages[k]}%`).join(' · '), 'ages'],
+    data.countries && ['Países', mergeCountries([], data.countries).map(([k, v]) => `${COUNTRY[k]?.[1] || k} ${v}%`).join(' · '), 'countries'],
+  ].filter(Boolean)
   result.insertAdjacentHTML('beforeend', `
     <form class="card" id="m-form"><h3>Resumo do mês</h3>
       <label class="field" for="m-month"><span>Mês</span><input id="m-month" name="month" type="month" value="${month}" required></label>
       <div class="row"><span>Período do print</span><b>${period ? esc(period) : 'não li o período'}</b></div>
       ${spans ? '<p class="small neg">O período pega mais de um mês: no TikTok, escolha em Custom do dia 1 ao último dia do mês.</p>' : ''}
       ${!period ? '<p class="small muted">Mande junto o print do topo do Overview (onde aparece "Custom · Oct 1 - Oct 29") pra o app saber o período.</p>' : ''}
-      ${metrics.length ? `<div class="fields" style="box-shadow:none;padding:0">${metrics.map(([k, l]) => `<label class="field half auto" for="m-${k}"><span>${esc(l)}</span><input id="m-${k}" name="${k}" type="text" inputmode="decimal" value="${esc(int(data[k]))}"></label>`).join('')}</div>
-      <p class="muted small">O TikTok arredonda o mês (2.6M, 4.1K). Se a leitura perdeu um ponto (41K no lugar de 4.1K), corrija aqui.</p>` : ''}
+      ${metrics.length ? `<div class="fields" style="box-shadow:none;padding:0">${metrics.map(([k, l]) => `<label class="field half auto ${lost.some(x => x[0] === k) || doubts.includes(k) ? 'm-check' : ''}" for="m-${k}"><span>${esc(l)}${k === 'avg_watch_sec' && data[k] >= 60 ? ` = ${watchTime(data[k])}` : ''}</span><input id="m-${k}" name="${k}" type="text" inputmode="decimal" value="${data[k] == null ? '' : esc(int(data[k]))}" placeholder="não li"></label>`).join('')}</div>
+      ${lost.length || unsure.length ? `<p class="small neg m-warn">Confira no print os campos marcados: ${esc([lost.length && `não li ${lost.map(([, l]) => l.replace(' (US$)', '').toLowerCase()).join(', ')}`, unsure.length && `fiquei em dúvida em ${unsure.map(([, l]) => l.replace(' (US$)', '').toLowerCase()).join(', ')}`].filter(Boolean).join('; '))}.</p>` : '<p class="muted small">O TikTok arredonda o mês (2.6M, 4.1K). Se algo não bater com o print, corrija aqui.</p>'}` : ''}
       ${(() => {
         // trava: diamantes do resumo muito longe das lives já registradas no mês = provável erro de leitura
         const liveGems = sumOf((state.data.lives || []).filter(l => l.date?.startsWith(month) && (!data.period || l.date <= data.period[1])), 'diamonds')
         if (!data.diamonds || !liveGems || (data.diamonds <= liveGems * 1.6 && data.diamonds >= liveGems * 0.6)) return ''
         return `<p class="small neg m-warn">Confira os diamantes: o print diz <b>${esc(compact(data.diamonds))}</b>, mas as lives que você registrou em ${esc(monthWord(month))} somam <b>${esc(compact(liveGems))}</b>. Se a leitura errou, corrija o número acima antes de salvar.</p>`
       })()}
-      ${aud.length ? `<div class="row"><span>Público</span><b>${esc(aud.join(' · '))}</b></div>` : ''}
+      ${aud.map(([l, v, k]) => `<div class="m-aud ${doubts.includes(k) ? 'm-check' : ''}"><span>${esc(l)}</span><b>${esc(v)}</b>${doubts.includes(k) ? '<small class="neg">Não fecha 100%: mande esse print de novo.</small>' : ''}</div>`).join('')}
       <button class="btn primary" type="submit">Salvar resumo</button></form>`)
   const form = result.querySelector('#m-form')
   form.addEventListener('submit', async ev => {
