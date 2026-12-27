@@ -114,5 +114,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - Prévia: `design/preview.html` (telas "✦ Início · Redesign total", "✦ Carreira · tela nova", "✦ Lives · A/B/C", "✦ Lives · Página da live", "✦ Estatísticas · A/B/C", "✦ Estatísticas · Seus vídeos").
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico", com o visual
   atual como base). A 1ª tentativa (mês como onda de som, cores chapadas, sem o arco) foi **rejeitada**: ele prefere a versão do app,
-  com o **arco**, brilho, vidro e profundidade. Não voltar para o visual chapado. 2ª tentativa em `design/v3.html`: só o Início, com três
-  versões do arco para escolher (A de luz, B dos dias, C três arcos). **Ainda não aprovada nem aplicada no app.**
+  com o **arco**, brilho, vidro e profundidade. Não voltar para o visual chapado. 2ª tentativa em `design/v3.html`: só o Início; ele
+  escolheu o **arco A (de luz)** e pediu a versão com as cores ajustadas (verde mais fundo, sem mancha marrom, laranja só na melhor
+  live do mês e no "esperado para hoje"). O botão do alto compara com as cores de antes. **Aguardando aprovação; nada aplicado no app.**
+  Depois do Início, levar o mesmo estilo para as outras telas.
