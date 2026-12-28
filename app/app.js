@@ -139,7 +139,6 @@ const IC = {
   back: '<path d="M14.5 6 8.5 12l6 6"/>',
   bank: '<rect class="d" x="3" y="6.5" width="18" height="13.5" rx="4.5"/><rect x="3" y="6.5" width="18" height="13.5" rx="4.5"/><path d="M6.5 6.5V6a2 2 0 0 1 2.4-2l8.6 1.6M21 11.5h-3.5a1.75 1.75 0 0 0 0 3.5H21"/>',
 }
-const NOTE = '<rect x="2.5" y="6" width="19" height="12" rx="3.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.2 9.6h.01M17.8 14.4h.01"/>'
 const ic = k => `<svg viewBox="0 0 24 24">${IC[k]}</svg>`
 
 const TABS = [
@@ -342,8 +341,8 @@ function backPill(tab) {
     requestAnimationFrame(() => { tick = false; pill.classList.toggle('on', scrollY > 90) })
   }, { passive: true })
 }   // a Carreira abre pelo Início; a página da live, pela Lives
-const DEEP = ['home', 'lives', 'live', 'stats', 'videos']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
-const LUXE = ['home', 'career', 'lives', 'live', 'stats', 'videos']   // telas com o topo esmeralda de ponta a ponta (sem o cabeçalho de sempre)
+const DEEP = ['home', 'lives', 'live', 'stats', 'videos', 'rewards']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
+const LUXE = ['home', 'career', 'lives', 'live', 'stats', 'videos', 'rewards']   // telas com o topo esmeralda de ponta a ponta (sem o cabeçalho de sempre)
 function go(tab) {
   const from = TAB_ORDER.indexOf(state.tab), to = TAB_ORDER.indexOf(tab)
   const v = document.getElementById('view')
@@ -383,31 +382,8 @@ const monthWord = ym => new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', {
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t
 const weekday = d => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
 
-// chuva de diamantes (ou notinhas) caindo dentro do card principal
-const RAIN = [[6, 34, 14, 0], [22, 24, 11, -6], [38, 38, 17, -3], [54, 28, 12, -9], [70, 32, 15, -1], [86, 26, 10, -5], [14, 30, 16, -11], [62, 22, 13, -8], [94, 34, 18, -13], [46, 26, 12, -14]]
-const rain = shape => `<div class="floaters" aria-hidden="true">${RAIN.map(([x, sz, d, dl]) => `<svg viewBox="0 0 24 24" style="left:${x}%;width:${sz}px;height:${sz}px;animation-duration:${d}s;animation-delay:${dl}s">${shape}</svg>`).join('')}</div>`
-const GEM_LINE = () => IC.gem.replace(/<path class="d"[^>]*\/>/, '')
-
 // seletores com "polegar" que desliza: --n opções, --i a escolhida
 const slideTo = (el, i) => { if (el) requestAnimationFrame(() => requestAnimationFrame(() => el.style.setProperty('--i', i))) }
-
-const sec = (title, body, side = '') => `<section class="sec"><div class="sec-h"><h2>${title}</h2>${side}</div>${body}</section>`
-
-const ring = (pct, big, label) => `<div class="ring"><svg viewBox="0 0 84 84"><circle class="bg" cx="42" cy="42" r="36"/><circle ${pct > 0.5 ? '' : 'hidden '}class="fg" cx="42" cy="42" r="36" pathLength="100" stroke-dasharray="${Math.min(Math.max(pct, 0), 100).toFixed(1)} 100"/></svg><div><b>${big}</b><span>${label}</span></div></div>`
-
-// parte do card dividido (nome com ícone, número, comparação e uma linha de apoio)
-const qcell = (icon, label, value, extra = '', rate = '', money = false) =>
-  `<div class="q ${money ? 'money' : ''}"><small>${ic(icon)}${esc(label)}</small><span class="vr"><b>${esc(value)}</b>${extra}</span>${rate ? `<i class="rate">${esc(rate)}</i>` : ''}</div>`
-
-function monthPicker(ym, sub, attr, i, n) {
-  const [m, y] = new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).split(' de ')
-  return `
-    <div class="month">
-      <button type="button" ${attr}="-1" aria-label="Mês anterior" ${i === 0 ? 'disabled' : ''}>${ic('back')}</button>
-      <div><b>${esc(cap(m))} <em>${esc(y)}</em></b><span>${esc(sub)}</span></div>
-      <button type="button" ${attr}="1" aria-label="Próximo mês" ${i === n - 1 ? 'disabled' : ''}>${ic('chev')}</button>
-    </div>`
-}
 
 // ---------- Início ----------
 
@@ -499,7 +475,7 @@ function liveCard(l, bestId, byHour, k = 0) {
 const mini = document.createElement('div')
 mini.className = 'hm-mini'; mini.hidden = true
 function miniBar(tab) {
-  mini.hidden = !['home', 'lives', 'stats'].includes(tab)
+  mini.hidden = !['home', 'lives', 'stats', 'rewards'].includes(tab)
   if (mini.hidden) mini.classList.remove('on')
   if (!mini.isConnected) document.body.append(mini)
 }
@@ -1112,7 +1088,6 @@ sheet.addEventListener('cancel', ev => { ev.preventDefault(); closeSheet() })
 
 // ---------- Lives: mês a mês ----------
 
-const shortDay = d => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
 
 // Totais do mês. Num mês que já fechou e tem o resumo do TikTok (prints do mês inteiro),
 // os totais vêm do resumo (as lives registradas podem não cobrir o mês todo); a lista continua sendo a das lives.
@@ -1975,90 +1950,191 @@ async function loadSettings() {
   return (state.data.settings = data || { daily_limit_usd: 5000 })
 }
 
-function renderRewards(animate) {
-  const view = document.getElementById('view')
-  updateDue()
-
-  const L = ledger(state.data)
-  const payout = payoutRate(state.data.withdrawals, state.rate?.commercial)
-  const ctx = { L, payout, rate: payout?.rate }
-  view.innerHTML = `
-    <div class="seg slider" role="tablist" style="--n:4;--i:${state.rtabPrev ?? Object.keys(SUB_TABS).indexOf(state.rtab)}">${Object.entries(SUB_TABS).map(([id, label]) =>
-      `<button role="tab" data-rtab="${id}" aria-selected="${state.rtab === id}">${label}</button>`).join('')}</div>
-    <div id="rpanel" class="panel">${{ saldo: saldoPanel, missoes: missoesPanel, limite: limitePanel, regras: regrasPanel }[state.rtab](ctx)}</div>`
-  view.querySelector('.seg').addEventListener('click', ev => {
-    const b = ev.target.closest('[data-rtab]')
-    if (!b || b.dataset.rtab === state.rtab) return
-    state.rtabPrev = Object.keys(SUB_TABS).indexOf(state.rtab)
-    state.rtab = b.dataset.rtab
-    renderRewards(true)
-  })
-  slideTo(view.querySelector('.seg.slider'), Object.keys(SUB_TABS).indexOf(state.rtab)); state.rtabPrev = null
-  ;({ saldo: bindSaldo, missoes: bindMissoes, limite: bindLimite, regras: () => {} })[state.rtab](view, ctx)
-  if (animate) reveal(view)
-  // veio do botão Sacar do Início: desce até o Registrar saque
-  if (state.toWithdraw) { state.toWithdraw = false; view.querySelector('#w-form')?.scrollIntoView({ block: 'start' }) }
+// quanto falta para o semanal cair (segunda à 1h)
+function untilText(ms) {
+  const h = Math.max(Math.ceil(ms / 3600e3), 1), d = Math.floor(h / 24), x = h % 24
+  return d ? `em ${d} ${d === 1 ? 'dia' : 'dias'}${x && d < 3 ? ` e ${x}h` : ''}` : `em ${h}h`
 }
 
-const noPrint = () => `
-  <div class="empty"><p class="muted">Mande o print de <b>Upcoming rewards</b> (Content rewards) para o app saber o seu saldo.</p>
-  <button class="btn primary" type="button" data-open-prints>Mandar prints</button></div>`
+function renderRewards(animate) {
+  const view = document.getElementById('view')
+  const L = ledger(state.data)
+  const payout = payoutRate(state.data.withdrawals, state.rate?.commercial)
+  const rate = payout?.rate, ctx = { L, payout, rate }
+  const ym = today().slice(0, 7), mName = monthWord(ym)
+  const wds = state.data.withdrawals.filter(w => w.date?.startsWith(ym)), received = wds.reduce((a, w) => a + got(w), 0)
+  const earned = monthEarned(state.data, ym)
+  const end = weekEndOf(L.current), left = end - new Date(), wk = Math.min(Math.max(1 - left / (7 * 864e5), .03), 1)
+  const real = v => (rate ? brl0(v * rate) : '')
+  // o caminho do dinheiro: tocar num ponto mostra ele no número grande
+  const stops = {
+    wait: { icon: 'cal', label: 'a receber', short: L.snap ? usd0(Math.round(L.upcoming.usd)) : '—', small: `cai segunda, ${shortDate(end)}, à 1h`, big: L.snap ? usd(L.upcoming.usd) : '—', pill: L.snap && rate ? `<i>${esc(real(L.upcoming.usd))}</i>${esc(untilText(left))}` : L.snap ? esc(untilText(left)) : 'falta o print de Upcoming rewards' },
+    ready: { icon: 'usd', label: 'disponível', short: L.snap ? usd0(Math.round(L.available)) : '—', small: 'disponível para sacar', big: L.snap ? usd(L.available) : '—', pill: L.snap && rate ? `<i>${esc(real(Math.max(L.available - WITHDRAW_FEE_USD, 0)))}</i>cai na sua conta` : L.snap ? '' : 'falta o print de Upcoming rewards' },
+    bank: { icon: 'bank', label: 'na sua conta', short: brl0(received), small: `caiu na sua conta em ${mName}`, big: brl0(received), pill: wds.length ? `<i>${wds.length} ${wds.length === 1 ? 'saque' : 'saques'}</i>o último em ${esc(shortDate(`${wds.map(w => w.date).sort().at(-1)}T12:00`))}` : `nenhum saque em ${esc(mName)}` },
+  }
+  if (!stops[state.rstop]) state.rstop = 'ready'
+  const big = k => `<small>${esc(stops[k].small)}</small><b>${esc(stops[k].big)}</b><span class="lx-pct">${stops[k].pill}</span>`
+  const lead = [
+    earned ? `${esc(cap(mName))} já rendeu <em>${rate ? esc(brl0(earned * rate)) : esc(usd(earned))}</em>.` : `Ainda não há recompensas em ${esc(mName)}.`,
+    L.snap && L.upcoming.usd >= 1 ? `Na segunda à 1h ${L.upcoming.usd >= 2 ? 'caem' : 'cai'} mais <b>${esc(usd0(Math.round(L.upcoming.usd)))}</b> do semanal.` : '',
+  ].filter(Boolean).join(' ')
+  const tabs = Object.keys(SUB_TABS)
+  mini.innerHTML = `<div><b>${L.snap ? esc(usd(L.available)) : '—'}</b><span>disponível</span></div><button type="button" class="hw-ms" data-wopen>Sacar</button>`
+  view.innerHTML = `
+    <div class="lx hm hl hw">
+      <section class="hm-hero">
+        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hm-in">
+          <div class="hm-bar"><p>Recompensas</p><button type="button" class="hm-prints" data-prints aria-label="Mandar prints">${ic('cam')}Prints<i class="due" hidden></i></button></div>
+          <div class="hl-num" aria-live="polite">${big(state.rstop)}</div>
+          <div class="hw-path">
+            <svg viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true"><path class="b" d="M50,28Q100,60 150,28Q200,60 250,28"/><path class="f" pathLength="100" stroke-dasharray="${(wk * 100).toFixed(1)} 200" d="M50,28Q100,60 150,28"/><path class="r" pathLength="100" d="M50,28Q100,60 150,28"/><path class="r r2" pathLength="100" d="M150,28Q200,60 250,28"/></svg>
+            ${Object.entries(stops).map(([k, x]) => `<button type="button" data-stop="${k}" aria-pressed="${k === state.rstop}"><i>${ic(x.icon)}</i><small>${x.label}</small><b>${esc(x.short)}</b></button>`).join('')}
+          </div>
+          <button type="button" class="hw-cta" data-wopen>${ic('plus')}Registrar saque</button>
+          <div class="hw-src"><span>${L.snap ? `saldo do print de ${esc(shortDate(L.snap.taken_at))}` : 'sem print ainda'}</span><span>${rate ? `US$ 1 = ${esc(brlRate(rate))}` : ''}</span></div>
+        </div>
+      </section>
+      <section class="lx-sheet hm-sheet">
+        <p class="hm-lead">${lead}</p>
+        ${L.snap ? '' : `<div class="hs-b"><div class="st-stale">${ic('cam')}<span>Mande o print de <b>Upcoming rewards</b> (Content rewards) para o app saber o seu saldo.</span><button type="button" class="st-cta" data-open-prints>Mandar prints</button></div></div>`}
+        <div class="hl-seg slider" role="group" aria-label="Assunto" style="--n:4;--i:${tabs.indexOf(state.rtab)}">${Object.entries(SUB_TABS).map(([id, label]) => `<button type="button" data-rtab="${id}" aria-pressed="${state.rtab === id}">${label}</button>`).join('')}</div>
+        <div id="rpanel"></div>
+      </section>
+    </div>`
+  pinHero()
+  updateDue()
+  const root = view.querySelector('.hw'), pane = root.querySelector('#rpanel')
+  const draw = anim => {
+    pane.innerHTML = { saldo: saldoPanel, missoes: missoesPanel, limite: limitePanel, regras: regrasPanel }[state.rtab](ctx)
+    ;({ saldo: bindSaldo, missoes: bindMissoes })[state.rtab]?.(pane, ctx)
+    if (anim) reveal(pane)
+  }
+  draw(false)
+  root.querySelectorAll('[data-stop]').forEach(b => b.addEventListener('click', () => {
+    state.rstop = b.dataset.stop
+    root.querySelectorAll('[data-stop]').forEach(x => x.setAttribute('aria-pressed', x === b))
+    root.querySelector('.hl-num').innerHTML = big(state.rstop)
+  }))
+  root.querySelectorAll('[data-rtab]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.rtab === state.rtab) return
+    state.rtab = b.dataset.rtab
+    root.querySelectorAll('[data-rtab]').forEach(x => x.setAttribute('aria-pressed', x === b))
+    slideTo(root.querySelector('.hl-seg'), tabs.indexOf(state.rtab))
+    draw(true)
+  }))
+  root.querySelectorAll('[data-prints], [data-open-prints]').forEach(b => b.addEventListener('click', openPrints))
+  ;[...root.querySelectorAll('[data-wopen]'), ...mini.querySelectorAll('[data-wopen]')].forEach(b => b.addEventListener('click', () => openWithdraw(ctx)))
+  if (animate) reveal(root)
+  // veio do botão Sacar do Início: já abre o registro do saque
+  if (state.toWithdraw) { state.toWithdraw = false; openWithdraw(ctx) }
+}
 
 const got = w => (w.amount_usd - WITHDRAW_FEE_USD) * w.rate_brl
 
-function saldoPanel({ L, payout, rate }) {
+function saldoPanel({ L, rate }) {
   const wds = state.data.withdrawals
-  const ym = today().slice(0, 7)
+  const ym = today().slice(0, 7), mName = monthWord(ym)
   const earned = monthEarned(state.data, ym)
-  const fromLives = sumOf(state.data.lives.filter(l => l.date?.startsWith(ym)), 'rewards_usd')
-  const received = wds.filter(w => w.date?.startsWith(ym)).reduce((a, w) => a + got(w), 0)
-  const last = wds[0]
-  const lastRate = last?.rate_brl ?? (rate ? rate.toFixed(4) : '')
-  const via = last?.method || 'payoneer', bank = last?.bank || 'inter'
+  const fromLives = sumOf(state.data.lives.filter(l => l.date?.startsWith(ym)), 'rewards_usd'), weekly = earned - fromLives
   const entries = [
-    ...(L.credit ? [{ when: L.credit.at, label: `Semanal ${shortDate(`${L.credit.week}T12:00`)}`, usd: L.credit.usd }] : []),
-    ...state.data.lives.filter(l => l.rewards_usd != null).slice(0, 5).map(l => ({ when: new Date(`${l.date}T12:00`), label: `Live · ${shortDate(`${l.date}T12:00`)}`, usd: l.rewards_usd })),
+    ...(L.credit ? [{ when: L.credit.at, icon: 'cal', label: 'Semanal', sub: `semana de ${shortDate(`${L.credit.week}T12:00`)}`, usd: L.credit.usd }] : []),
+    ...state.data.lives.filter(l => l.rewards_usd != null).slice(0, 5).map(l => ({ when: new Date(`${l.date}T12:00`), icon: 'live', label: `Live, ${shortDate(`${l.date}T12:00`)}`, sub: l.title || '', usd: l.rewards_usd })),
   ].sort((a, b) => b.when - a.when).slice(0, 6)
   const r = reportData(wds)
-  const seg = (name, opts, on) => `<div class="seg2 slider" data-pick="${name}" style="--n:2;--i:${Object.keys(opts).indexOf(on)}">${Object.entries(opts).map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`
   return `
-    <div class="feature hero">${rain(NOTE)}
-      <div class="k"><i>${ic('usd')}</i>Saldo de ${esc(monthWord(ym))}${rate ? `<em>US$ 1 = ${esc(brlRate(rate))}</em>` : ''}</div>
-      <div class="big num" data-count>${rate ? esc(brl0(earned * rate)) : esc(usd(earned))}</div>
-      <div class="sub"><span class="num">${esc(usd(earned))}</span> em recompensas no mês${rate ? ' · estimado em reais' : ''}</div>
-      <div class="kpis"><div><span>Nas lives</span><b>${esc(usd0(Math.round(fromLives)))}</b></div><div><span>Semanais</span><b>${esc(usd0(Math.round(earned - fromLives)))}</b></div><div><span>Já sacado</span><b>${esc(brl0(received))}</b></div></div>
-    </div>
+    ${earned ? `<div class="hs-b">${hsH(`Ganho de ${mName}`, rate ? 'estimado' : '')}<div class="hm-card hw-m">
+      <b class="hw-big">${rate ? esc(brl0(earned * rate)) : esc(usd(earned))}</b><p class="hw-sub">${esc(usd(earned))} em lives e semanais</p>
+      <div class="hw-sp"><i style="width:${(fromLives / earned * 100).toFixed(1)}%"></i>${weekly >= 1 ? `<i style="width:${(weekly / earned * 100).toFixed(1)}%"></i>` : ''}</div>
+      <dl class="hw-kv"><div><dt><i></i>nas lives</dt><dd>${esc(usd0(Math.round(fromLives)))}</dd></div><div><dt><i></i>semanais</dt><dd>${esc(usd0(Math.round(weekly)))}</dd></div><div><dt>já sacado</dt><dd>${esc(usd0(Math.round(sumOf(wds.filter(w => w.date?.startsWith(ym)), 'amount_usd'))))}</dd></div></dl>
+    </div></div>` : ''}
+    <div class="hs-b">${hsH('Seus saques')}${r ? `<div class="hm-car hw-acc">
+        <span class="hl-bh"><span class="hm-i">${ic('bank')}</span>${esc(cap(monthWord(r.ym)))}${r.ym.slice(0, 4) !== ym.slice(0, 4) ? ` de ${r.ym.slice(0, 4)}` : ''}${r.months.length > 1 ? `<span class="hw-mv"><button type="button" data-wmonth="-1" aria-label="Mês anterior" ${r.i === 0 ? 'disabled' : ''}>${ic('back')}</button><button type="button" data-wmonth="1" aria-label="Próximo mês" ${r.i === r.months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button></span>` : ''}</span>
+        <b class="hm-v">${esc(brl(r.total))}</b><p>caiu na sua conta em ${r.ws.length} ${r.ws.length === 1 ? 'saque' : 'saques'}</p>
+        <button type="button" class="hw-rep" data-report>${ic('text')}Relatório para o contador</button>
+      </div>
+      <div class="hm-card hl-flat">${r.ws.slice().reverse().map(w => `<button type="button" class="hm-lv hw-w" data-withdrawal="${w.id}" aria-label="Excluir saque de ${esc(shortDate(`${w.date}T12:00`))}">
+        <span class="hm-dt"><b>${+w.date.slice(8)}</b><small>${esc(weekday(w.date))}</small></span>
+        <span class="hm-lt"><b>${esc(METHOD[w.method] || 'Payoneer')}, ${esc(BANK[w.bank] || 'Inter')}</b><small>a R$ ${esc(dec(Number(w.rate_brl), 4))}</small></span>
+        <span class="hm-lg"><b>${esc(brl0(got(w)))}</b><small>${esc(usd0(Math.round(w.amount_usd)))}</small></span></button>`).join('')}</div>`
+    : '<p class="st-empty">Nenhum saque registrado ainda.</p>'}</div>
+    ${entries.length ? `<div class="hs-b">${hsH('Últimas entradas')}<div class="hm-card hl-cmp hw-in">${entries.map(e => hsRow(e.icon, e.label, e.sub, `+${usd(e.usd)}`)).join('')}</div></div>` : ''}`
+}
 
-    ${L.snap ? sec('Na conta agora', `<div class="quad">
-      ${qcell('usd', 'Disponível', usd(L.available), '', rate ? `≈ ${brl(Math.max(L.available - WITHDRAW_FEE_USD, 0) * rate)}` : '', true)}
-      ${qcell('cal', 'A receber', usd(L.upcoming.usd), '', `cai seg. ${shortDate(weekEndOf(L.current))} à 1h · ${pct(L.upcoming.pct)}`)}
-    </div>`, `<span>print de ${esc(shortDate(L.snap.taken_at))}</span>`) : noPrint()}
-
-    ${sec('Registrar saque', `
-    <form class="form" id="w-form">
+// Registrar saque: janela que abre pelo botão do topo, pela barrinha e pelo Sacar do Início
+function openWithdraw({ L, rate }) {
+  const last = state.data.withdrawals[0]
+  const lastRate = last?.rate_brl ?? (rate ? rate.toFixed(4) : '')
+  const via = last?.method || 'payoneer', bank = last?.bank || 'inter'
+  const limit = currentLimit().usd, max = L.snap ? Math.min(L.available, limit) : 0
+  const seg = (name, opts, on) => `<div class="seg2 slider" data-pick="${name}" style="--n:2;--i:${Object.keys(opts).indexOf(on)}">${Object.entries(opts).map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${k === on}">${l}</button>`).join('')}</div>`
+  sheet.innerHTML = `
+    <form class="sheet-body hw-f" id="w-form">
+      <div class="sheet-head"><button type="button" class="link" data-close>Cancelar</button><strong>Registrar saque</strong><span></span></div>
+      <div class="hw-amt"><label for="w-amount">Quanto você sacou no TikTok</label><div><span>US$</span><input id="w-amount" name="amount" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" required></div>
+        ${max >= 9 ? '<p class="hw-q"><button type="button" data-max></button></p>' : ''}</div>
       <div class="opt"><span>Saque via</span>${seg('method', METHOD, via)}</div>
       <div class="opt"><span>Caiu no</span>${seg('bank', BANK, bank)}</div>
       <input type="hidden" name="method" value="${via}"><input type="hidden" name="bank" value="${bank}">
       <div class="grid">
-        <label class="field" for="w-amount"><span>Sacado no TikTok (US$)</span><input id="w-amount" name="amount" type="text" inputmode="decimal" placeholder="0,00" required></label>
         <label class="field" for="w-rate"><span id="w-rate-lbl">${via === 'pix' ? 'Cotação do Pix' : 'Dólar no Payoneer'}</span><input id="w-rate" name="rate" type="text" inputmode="decimal" value="${esc(String(lastRate).replace('.', ','))}" required></label>
+        <label class="field" for="w-date"><span>Data</span><input id="w-date" name="date" type="date" value="${today()}"></label>
       </div>
-      <label class="field" for="w-date"><span>Data</span><input id="w-date" name="date" type="date" value="${today()}"></label>
-      <div class="sum"><div><span>Taxa do TikTok</span><b>− US$ 3,00</b></div><div><span>Cai na sua conta</span><b class="acc" id="w-total">R$ 0,00</b></div></div>
-      <p class="hint" id="w-warn"></p>
+      <div class="hw-get"><small>Cai na sua conta<br>sem a taxa de US$ 3</small><b id="w-total">R$ 0,00</b></div>
+      <p class="hint" id="w-warn" role="status"></p>
       <button class="btn primary" type="submit">Registrar saque</button>
-    </form>`)}
-
-    ${sec(r ? `Saques de ${esc(monthWord(r.ym))}` : 'Saques', r ? `<div class="group">
-      ${r.ws.slice().reverse().map(w => `<button type="button" class="lv" data-withdrawal="${w.id}">
-        <span class="dt"><b>${esc(w.date.slice(8))}</b><small>${esc(weekday(w.date))}</small></span>
-        <div class="t"><b>${esc(METHOD[w.method] || 'Payoneer')} <span class="bk" style="display:inline">→ ${esc(BANK[w.bank] || 'Inter')}</span></b><span class="num">${esc(usd0(Math.round(w.amount_usd)))} × ${esc(dec(Number(w.rate_brl), 4))}</span></div>
-        <b class="g">${esc(brl0(got(w)))}</b></button>`).join('')}
-      <div class="wfoot"><div><span>Recebido no mês</span><b>${esc(brl(r.total))}</b><small>${r.ws.length} ${r.ws.length === 1 ? 'saque' : 'saques'}</small></div><button type="button" data-report>${ic('text')}Relatório</button></div>
-    </div>` : '<p class="muted small" style="padding:0 6px">Nenhum saque registrado.</p>',
-      r && r.months.length > 1 ? `<span class="wmonth"><button type="button" data-wmonth="-1" aria-label="Mês anterior" ${r.i === 0 ? 'disabled' : ''}>${ic('back')}</button><button type="button" data-wmonth="1" aria-label="Próximo mês" ${r.i === r.months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button></span>` : '')}
-
-    ${entries.length ? sec('Últimas entradas', `<div class="card">${entries.map(e => `<div class="row"><span>${esc(e.label)}</span><b class="up num">+${esc(usd(e.usd))}</b></div>`).join('')}</div>`) : ''}`
+    </form>`
+  const form = sheet.querySelector('#w-form')
+  // o atalho respeita o disponível, o limite do dia e o teto do Pix
+  const cap1 = () => Math.floor(Math.min(max, form.method.value === 'pix' ? 2500 : Infinity) * 100 + 1e-6) / 100
+  const calc = () => {
+    const chip = sheet.querySelector('[data-max]')
+    if (chip) chip.textContent = `${cap1() < Math.floor(L.available * 100) / 100 ? 'Máximo' : 'Tudo'}: ${usd(cap1())}`
+    const amount = num(form.amount.value), r = num(form.rate.value), pix = form.method.value === 'pix'
+    sheet.querySelector('#w-total').textContent = brl(Math.max(amount - WITHDRAW_FEE_USD, 0) * r)
+    sheet.querySelector('#w-warn').textContent =
+      amount && amount < 9 ? 'O saque mínimo é US$ 9.'
+      : pix && amount > 2500 ? 'Pelo Pix, cada saque vai até US$ 2.500.'
+      : amount > limit ? `Seu limite é ${usd0(limit)} por dia.`
+      : L.snap && form.date.value >= L.snap.taken_at.slice(0, 10) && amount > L.available + 0.005 ? `Mais do que o disponível (${usd(L.available)}).` : ''
+  }
+  sheet.querySelector('[data-close]').addEventListener('click', closeSheet)
+  sheet.querySelector('[data-max]')?.addEventListener('click', () => { form.amount.value = cap1().toFixed(2).replace('.', ','); calc() })
+  // Payoneer ou Pix, Inter ou Nubank
+  sheet.querySelectorAll('[data-pick]').forEach(g => g.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-v]')
+    if (!b) return
+    g.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b))
+    g.style.setProperty('--i', [...g.querySelectorAll('[data-v]')].indexOf(b))
+    form[g.dataset.pick].value = b.dataset.v
+    if (g.dataset.pick === 'method') sheet.querySelector('#w-rate-lbl').textContent = b.dataset.v === 'pix' ? 'Cotação do Pix' : 'Dólar no Payoneer'
+    calc()
+  }))
+  form.addEventListener('input', calc)
+  form.date.addEventListener('change', calc)
+  calc()
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault()
+    const amount = num(form.amount.value)
+    const rate = num(form.rate.value)
+    if (amount < 9) return toast('O saque mínimo é US$ 9.')
+    if (!rate) return toast('Coloque a cotação do dólar.')
+    const date = form.date.value || today()
+    const btn = form.querySelector('[type=submit]')
+    if (btn.disabled) return
+    btn.disabled = true
+    const row = { amount_usd: amount, rate_brl: rate, date, method: form.method.value, bank: form.bank.value }
+    let { error } = await sb.from('withdrawals').insert(row)
+    // banco ainda sem as colunas novas (migração 004): salva sem a forma e o banco
+    if (error && /method|bank/.test(error.message)) ({ error } = await sb.from('withdrawals').insert({ amount_usd: amount, rate_brl: rate, date }))
+    if (error) { btn.disabled = false; return toast('Erro ao registrar: ' + error.message) }
+    state.wmonth = date.slice(0, 7)   // a lista mostra o mês do saque que acabou de entrar
+    state.rtab = 'saldo'
+    checkmark(btn)
+    setTimeout(() => { closeSheet(); toast('Saque registrado'); reload('rewards') }, still() ? 0 : 700)
+  })
+  sheet.showModal()
+  document.activeElement?.blur()
 }
 
 // Relatório do mês: só os rendimentos, em reais (para o contador fazer o DAS)
@@ -2096,60 +2172,13 @@ function openReport() {
   document.activeElement?.blur()
 }
 
-function bindSaldo(view, { L }) {
+function bindSaldo(view, ctx) {
   view.querySelectorAll('[data-wmonth]').forEach(b => b.addEventListener('click', () => {
     const r = reportData(state.data.withdrawals)
     state.wmonth = r.months[r.i + Number(b.dataset.wmonth)]
-    renderRewards(false)
+    view.innerHTML = saldoPanel(ctx); bindSaldo(view, ctx)
   }))
   view.querySelector('[data-report]')?.addEventListener('click', openReport)
-  view.querySelector('[data-open-prints]')?.addEventListener('click', openPrints)
-  const form = view.querySelector('#w-form')
-  const calc = () => {
-    const amount = num(form.amount.value)
-    const rate = num(form.rate.value)
-    const pix = form.method.value === 'pix'
-    view.querySelector('#w-total').textContent = brl(Math.max(amount - WITHDRAW_FEE_USD, 0) * rate)
-    const limit = currentLimit().usd
-    view.querySelector('#w-warn').textContent =
-      amount && amount < 9 ? 'O saque mínimo é US$ 9.'
-      : pix && !amount ? 'Pelo Pix o saque mínimo é US$ 9'
-      : amount > limit ? `Seu limite é ${usd0(limit)} por dia.`
-      : L.snap && form.date.value >= L.snap.taken_at.slice(0, 10) && amount > L.available + 0.005 ? `Mais do que o disponível (${usd(L.available)}).` : ''
-  }
-  // Payoneer ou Pix, Inter ou Nubank
-  form.querySelectorAll('[data-pick]').forEach(g => g.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-v]')
-    if (!b) return
-    g.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b))
-    g.style.setProperty('--i', [...g.querySelectorAll('[data-v]')].indexOf(b))
-    form[g.dataset.pick].value = b.dataset.v
-    if (g.dataset.pick === 'method') view.querySelector('#w-rate-lbl').textContent = b.dataset.v === 'pix' ? 'Cotação do Pix' : 'Dólar no Payoneer'
-    calc()
-  }))
-  form.addEventListener('input', calc)
-  form.date.addEventListener('change', calc)
-  calc()
-  form.addEventListener('submit', async ev => {
-    ev.preventDefault()
-    const amount = num(form.amount.value)
-    const rate = num(form.rate.value)
-    if (amount < 9) return toast('O saque mínimo é US$ 9.')
-    if (!rate) return toast('Coloque a cotação do dólar.')
-    const date = form.date.value || today()
-    const btn = form.querySelector('[type=submit]')
-    if (btn.disabled) return
-    btn.disabled = true
-    const row = { amount_usd: amount, rate_brl: rate, date, method: form.method.value, bank: form.bank.value }
-    let { error } = await sb.from('withdrawals').insert(row)
-    // banco ainda sem as colunas novas (migração 004): salva sem a forma e o banco
-    if (error && /method|bank/.test(error.message)) ({ error } = await sb.from('withdrawals').insert({ amount_usd: amount, rate_brl: rate, date }))
-    if (error) { btn.disabled = false; return toast('Erro ao registrar: ' + error.message) }
-    state.wmonth = date.slice(0, 7)   // a lista mostra o mês do saque que acabou de entrar
-    checkmark(btn)
-    toast('Saque registrado')
-    setTimeout(() => reload('rewards'), still() ? 0 : 700)
-  })
   view.querySelectorAll('[data-withdrawal]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('Excluir este saque?')) return
     const { error } = await sb.from('withdrawals').delete().eq('id', b.dataset.withdrawal)
@@ -2167,42 +2196,37 @@ function missoesPanel({ L, rate }) {
   const snapThisWeek = L.snap && (L.snap.week_start || '') === L.current ? L.snap : null
   const last = state.data.lives[0]
   const lp = last ? livePct(last.duration_min, last.new_followers) : 0
-  const endLabel = shortDate(`${days[6]}T12:00`)
   const letters = days.map(d => new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'narrow' }).toUpperCase())
   const ld = snapThisWeek?.league_days ?? 0
+  const wp = L.snap ? L.upcoming.pct : 0, t = today()
+  const mission = (icon, title, sub, val, done, body = '') => `<div class="hm-card hw-mi"><div class="hw-mh"><span class="hm-i">${ic(icon)}</span><span><b>${title}</b><small>${sub}</small></span><em class="${done ? '' : 'z'}">${val}</em></div>${body}</div>`
   return `
-    <div class="feature">
-      <div class="k"><i>${ic('cal')}</i>Semana de ${esc(days[0].slice(5, 7) === days[6].slice(5, 7) ? days[0].slice(8) : shortDate(`${days[0]}T12:00`))} a ${esc(endLabel)}<em>${L.snap ? `${pct(L.upcoming.pct)} de 13%` : 'sem print'}</em></div>
-      <div class="ringrow"><div><div class="big num">${L.snap ? esc(usd(L.upcoming.usd)) : '—'}</div>
-        <div class="sub">${L.snap ? `<span class="num">${esc(int(L.upcoming.gems))}</span> diamantes · ${L.upcoming.fromPrint ? `do print de ${esc(shortDate(L.snap.taken_at))}` : `estimativa com ${pct(L.upcoming.pct)}`}` : 'Mande o print de Upcoming rewards'}</div></div>
-        ${L.snap ? ring(L.upcoming.pct / 13 * 100, pct(L.upcoming.pct), 'de 13%') : ''}</div>
+    <div class="hs-b">${hsH(`Semana de ${+days[0].slice(8)}${days[0].slice(5, 7) === days[6].slice(5, 7) ? '' : ` de ${monShort(new Date(`${days[0]}T12:00`))}`} a ${+days[6].slice(8)} de ${monShort(new Date(`${days[6]}T12:00`))}`, L.snap ? (L.upcoming.fromPrint ? `print de ${shortDate(L.snap.taken_at)}` : 'estimativa') : '')}<div class="hm-card hw-m">
+      <b class="hw-big">${L.snap ? esc(usd(L.upcoming.usd)) : '—'}</b><p class="hw-sub">${L.snap ? `${esc(int(L.upcoming.gems))} diamantes na semana` : 'Mande o print de Upcoming rewards'}</p>
+      <div class="hw-pc" role="img" aria-label="${esc(pct(wp))} de 13%">${Array.from({ length: 13 }, (_, i) => `<i class="${wp >= i + 1 ? 'on' : wp > i ? 'half' : ''}" style="--i:${i}"></i>`).join('')}</div>
+      <div class="hw-pl"><span>semanal de <b>${L.snap ? esc(pct(wp)) : '—'}</b></span><span>o máximo é 13%</span></div>
+    </div></div>
+    <div class="hs-b">${hsH('Missões da semana')}
+      ${mission('live', 'Dias válidos', 'live de 25 min ou mais; 2 dias já dão 8%', `+${daysPct(valid)}%`, valid, `<div class="hw-7">${days.map((d, k) => `<i class="${minutesByDay[d] >= 25 ? 'on' : ''} ${d === t ? 'now' : ''}" title="${d}">${letters[k]}</i>`).join('')}</div>`)}
+      ${mission('trophy', `Manter a liga ${esc(L.snap?.league || 'A1')}`, snapThisWeek ? (snapThisWeek.league_days != null ? 'toque para corrigir os dias; superar a liga dá 3%' : 'toque no último dia mantido; superar a liga dá 3%') : 'atualiza com o print de domingo', snapThisWeek?.league_days != null ? '+1%' : '—', snapThisWeek?.league_days != null, `<div class="hw-7">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button type="button" data-mld="${d}" class="${d <= ld ? 'on' : ''}" aria-label="${d} de 7 dias" ${snapThisWeek ? '' : 'disabled'}>${d}</button>`).join('')}</div>`)}
+      ${mission('heart', 'Fãs ativos', '10 fãs dão 1%, 25 dão 1,5% e 100 dão 2%', snapThisWeek?.fans_done ? 'feita' : '—', snapThisWeek?.fans_done)}
     </div>
-
-    ${sec('Dias válidos de live', `<div class="card"><div class="days">${days.map((d, k) => `<i class="${minutesByDay[d] >= 25 ? 'on' : ''}" title="${d}">${letters[k]}</i>`).join('')}</div>
-      <div class="row"><span>Dia com 25 min ou mais · 2 dias = 8%</span><em>+${daysPct(valid)}%</em></div></div>`)}
-
-    ${sec(`Manter liga ${esc(L.snap?.league || 'A1')}`, `<div class="card"><div class="days">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button type="button" data-mld="${d}" class="${d <= ld ? 'on' : ''}" aria-label="${d} de 7 dias" ${snapThisWeek ? '' : 'disabled'}>${d}</button>`).join('')}</div>
-      <div class="row"><span>${snapThisWeek?.league_days != null ? 'Toque para corrigir os dias' : snapThisWeek ? 'Toque no último dia mantido' : 'Atualiza com o print de domingo'}</span><em>${snapThisWeek?.league_days != null ? '+1%' : '—'}</em></div>
-      <p class="muted small">Manter A1–A3 a semana toda = 1%, superar a melhor liga = 3%.</p></div>`)}
-
-    ${sec('Outras', `<div class="card">
-      <div class="row"><span>Fãs ativos · 10+ / 25+ / 100+</span><em>${snapThisWeek?.fans_done ? 'concluída' : '—'}</em></div>
-      ${last ? `<div class="mission"><div class="row"><b>Última live · ${esc(shortDate(`${last.date}T12:00`))}</b><em>${lp}%</em></div>
-        <div class="ladder">${[
-          ['5 min ou mais', '30%', last.duration_min >= 5],
-          ['10 min ou mais', '35%', last.duration_min >= 10],
-          ['25 min ou mais', '38%', last.duration_min >= 25],
-          [`5 novos seguidores (fez ${int(last.new_followers ?? 0)})`, '+2%', (last.new_followers ?? 0) >= 5],
-        ].map(([what, p, done]) => `<div class="step ${done ? 'done' : ''}"><span class="dot">${done ? CHECK : ''}</span><span>${esc(what)}</span><b>${p}</b></div>`).join('')}</div>
-        ${last.diamonds ? `<div class="row"><span class="num">${esc(int(last.diamonds))} × US$ 0,01 × ${lp}%</span><b class="num">${esc(usd(last.diamonds * 0.01 * lp / 100))}</b></div>` : ''}</div>` : ''}
-    </div>`)}
-
-    ${sec('Simulador', `<div class="form">
-      <label class="field" for="sim-gems"><span>Se a próxima live fizer quantos diamantes?</span><input id="sim-gems" type="number" inputmode="numeric" min="0" value="80000"></label>
-      <div class="row"><span>Na live (40%)</span><b class="num" id="sim-live">US$ 0,00</b></div>
-      <div class="row"><span>A mais no semanal</span><b class="num" id="sim-week">US$ 0,00</b></div>
-      <div class="row"><span>Total em reais</span><b class="num acc" id="sim-brl">${rate ? 'R$ 0,00' : '—'}</b></div>
-    </div>`)}`
+    ${last ? `<div class="hs-b">${hsH('Sua última live', shortDate(`${last.date}T12:00`))}<div class="hm-card hw-mi">
+      <div class="hw-mh"><span class="hm-i">${ic('usd')}</span><span><b>Ficou com ${lp}%</b><small>de no máximo 40% por live</small></span></div>
+      <ul class="hw-st">${[
+        ['5 min ou mais', '30%', last.duration_min >= 5],
+        ['10 min ou mais', '35%', last.duration_min >= 10],
+        ['25 min ou mais', '38%', last.duration_min >= 25],
+        [`5 seguidores novos (fez ${int(last.new_followers ?? 0)})`, '+2%', (last.new_followers ?? 0) >= 5],
+      ].map(([what, p, done]) => `<li class="${done ? 'ok' : ''}"><i>${done ? CHECK : ''}</i><span>${esc(what)}</span><b>${p}</b></li>`).join('')}</ul>
+      ${last.diamonds ? `<p class="hw-sum"><span>${esc(int(last.diamonds))} diamantes × ${lp}%</span><b>${esc(usd(last.diamonds * 0.01 * lp / 100))}</b></p>` : ''}
+    </div></div>` : ''}
+    <div class="hs-b">${hsH('Simulador')}<div class="hm-card hw-m hw-sim">
+      <label for="sim-gems">Se a próxima live fizer estes diamantes</label>
+      <input id="sim-gems" type="text" inputmode="numeric" autocomplete="off" value="80.000">
+      <input id="sim-range" type="range" min="0" max="300000" step="5000" value="80000" aria-label="Diamantes da próxima live">
+      <dl class="hw-kv"><div><dt>na live</dt><dd id="sim-live"></dd></div><div><dt>no semanal</dt><dd id="sim-week"></dd></div><div><dt>em reais</dt><dd id="sim-brl">—</dd></div></dl>
+    </div></div>`
 }
 
 function bindMissoes(view, { L, rate }) {
@@ -2213,16 +2237,18 @@ function bindMissoes(view, { L, rate }) {
     if (error) return toast('Erro ao salvar: ' + error.message)
     reload('rewards')
   }))
-  const sim = view.querySelector('#sim-gems')
-  queueMicrotask(() => sim.dispatchEvent(new Event('input')))
-  sim.addEventListener('input', ev => {
-    const gems = Number(ev.target.value) || 0
+  const box = view.querySelector('#sim-gems'), range = view.querySelector('#sim-range')
+  const calc = gems => {
     const live = gems * 0.01 * 0.4
     const week = gems * 0.01 * (L.upcoming?.pct || 0) / 100
-    view.querySelector('#sim-live').textContent = usd(live)
-    view.querySelector('#sim-week').textContent = usd(week)
-    if (rate) view.querySelector('#sim-brl').textContent = '≈ ' + brl((live + week) * rate)
-  })
+    range.style.setProperty('--f', `${Math.min(gems / 3e5, 1) * 100}%`)
+    view.querySelector('#sim-live').textContent = usd0(Math.round(live))
+    view.querySelector('#sim-week').textContent = usd0(Math.round(week))
+    if (rate) view.querySelector('#sim-brl').textContent = brl0((live + week) * rate)
+  }
+  box.addEventListener('input', () => { const g = Math.min(Number(box.value.replace(/\D/g, '')) || 0, 99999999); box.value = g ? int(g) : ''; range.value = g; calc(g) })
+  range.addEventListener('input', () => { box.value = int(range.value); calc(+range.value) })
+  calc(80000)
 }
 
 // Limite deste mês, pelas regras: sai do ganho do mês passado na tabela do TikTok.
@@ -2243,43 +2269,33 @@ function limitePanel() {
   const prevName = monthWord(prevYm(month))
   const nextName = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('pt-BR', { month: 'long' })
   const progress = next ? earned / next[0] : 1
+  const at = LIMIT_TIERS.indexOf(tier), near = LIMIT_TIERS.slice(Math.max(at - 1, 0), at + 4).reverse()
+  const line = ([min, l]) => `<div class="${min === tier[0] ? 'me' : ''}"><span>${esc(usd0(min))}${min === tier[0] ? '<small>você está aqui</small>' : ''}</span><b>${esc(usd0(l))}</b></div>`
+  const rest = LIMIT_TIERS.filter(x => !near.includes(x)).reverse()
   return `
-    <div class="feature">
-      <div class="k"><i>${ic('shield')}</i>Limite de saque por dia<em>este mês</em></div>
-      <div class="big num">${esc(usd0(current))}</div>
-      <div class="sub">${lim.auto ? `pelo ganho de ${esc(prevName)}: <span class="num">${esc(usd(lim.earned))}</span>` : 'sem dados do mês passado: último limite salvo'}</div>
-    </div>
-    <div class="card">
-      <div class="row"><span>Limite de ${esc(nextName)}</span><i class="pill ${tier[1] >= current ? 'ok' : 'down'}">${esc(usd0(tier[1]))} por dia</i></div>
-      <div class="row"><span>Ganho neste mês (estimado)</span><b class="num">${esc(usd(earned))}</b></div>
-      ${next ? `<div class="row" style="font-size:12px"><span>Rumo aos ${esc(usd0(next[0]))}</span><b class="num">${esc(int(Math.round(progress * 100)))}%</b></div>` : ''}
-      <div class="track" style="background:var(--s2);margin-top:-6px"><i style="transform:scaleX(${Math.min(Math.max(progress, 0), 1)});background:linear-gradient(90deg,var(--p1),var(--accent-2))"></i></div>
-      <p class="muted small">${next ? `Faltam <b class="num">${esc(usd(next[0] - earned))}</b> este mês para o limite de ${esc(nextName)} subir para ${esc(usd0(next[1]))} por dia.` : 'Você está na faixa mais alta.'} Conta as recompensas das lives registradas e os semanais que já caíram.</p>
-    </div>
-    ${sec('Tabela do TikTok', `<div class="card">
-      <table>
-        <thead><tr><th>Ganho no mês</th><th>Limite no mês seguinte</th></tr></thead>
-        <tbody>${[...LIMIT_TIERS].reverse().map(([min, lim]) =>
-          `<tr class="${min === tier[0] ? 'here' : next && min === next[0] ? 'next' : ''}"><td>${esc(usd0(min))}${min === tier[0] ? ' · você' : ''}</td><td>${esc(usd0(lim))}</td></tr>`).join('')}</tbody>
-      </table></div>`)}`
+    <div class="hs-b">${hsH('Quanto dá para sacar por dia')}<div class="hw-lm">
+      <div class="hm-card"><small>agora, em ${esc(monthWord(month))}</small><b>${esc(usd0(current))}</b><span>${lim.auto ? `${esc(prevName)}: ${esc(usdK(lim.earned))}` : 'último limite salvo'}</span></div>
+      <div class="hm-card ${tier[1] > current ? 'up' : tier[1] < current ? 'dn' : ''}"><small>em ${esc(nextName)}</small><b>${esc(usd0(tier[1]))}</b><span>${tier[1] > current ? 'vai subir' : tier[1] < current ? 'por enquanto, menor' : 'fica igual'}</span></div>
+    </div></div>
+    <div class="hs-b">${hsH(next ? `Rumo a ${usd0(next[1])} por dia` : 'Você está no limite mais alto', next ? `${int(Math.floor(progress * 100))}%` : '')}<div class="hm-card hw-m">
+      <b class="hw-big">${esc(usd(earned))}</b><p class="hw-sub">ganho de ${esc(monthWord(month))} até agora${next ? `; a próxima faixa começa em ${esc(usd0(next[0]))}` : ''}</p>
+      <div class="hw-pr"><i style="width:${(Math.min(Math.max(progress, 0), 1) * 100).toFixed(1)}%"></i></div>
+      ${next ? `<p class="hw-sub" style="margin-top:12px">Faltam <b>${esc(usd(next[0] - earned))}</b> este mês para o limite de ${esc(nextName)} subir. Contam as lives registradas e os semanais que já caíram.</p>` : ''}
+    </div></div>
+    <div class="hs-b">${hsH('Tabela do TikTok')}<div class="hm-card hw-tr"><div class="hd"><span>ganho no mês</span><span>limite no mês seguinte</span></div>${near.map(line).join('')}</div>
+      <details class="hm-card hl-wk hw-rl" style="margin-top:10px"><summary><span class="hm-i">${ic('shield')}</span><span><b>Ver as outras faixas</b></span><span></span>${ic('chev')}</summary><div class="hw-tb">${rest.map(([min, l]) => `<div><span>${esc(usd0(min))}</span><b>${esc(usd0(l))}</b></div>`).join('')}</div></details></div>`
 }
 
-function bindLimite() {}
-
 function regrasPanel() {
-  const table = rows => `<table><tbody>${rows.map(([a, b, tone]) => `<tr><td>${a}</td><td${tone ? ` class="${tone}"` : ''}>${b}</td></tr>`).join('')}</tbody></table>`
+  const rule = (icon, title, rows, note = '', open = false) => `<details class="hm-card hl-wk hw-rl" ${open ? 'open' : ''}><summary><span class="hm-i">${ic(icon)}</span><span><b>${title[0]}</b></span><strong>${title[1]}</strong>${ic('chev')}</summary><div class="hw-tb">${rows.map(([a, b, tone]) => `<div><span>${a}</span><b class="${tone || ''}">${b}</b></div>`).join('')}${note ? `<p>${note}</p>` : ''}</div></details>`
   return `
-    <div class="feature">
-      <div class="k"><i>${ic('gem')}</i>Como vira dinheiro</div>
-      <div class="big" style="font-size:27px">250 diamantes = US$ 1</div>
-      <div class="sub">Cada diamante vale US$ 0,01 e você fica com a sua porcentagem (40% por live).<br>Ex.: <span class="num">104.000 × US$ 0,01 × 40% = US$ 416,00</span></div>
-    </div>
-    ${sec('Por live · até 40%', `<div class="card">${table([['Menos de 5 min', '20%'], ['5 min ou mais', '30%'], ['10 min ou mais', '35%'], ['25 min ou mais', '38%'], ['+ 5 novos seguidores', '+2%']])}</div>`)}
-    ${sec('Por semana · até 13%', `<div class="card">${table([['1 dia válido (25 min+)', '6%'], ['2 dias válidos ou mais', '8%'], ['10+ fãs ativos', '1%'], ['25+ fãs ativos', '1,5%'], ['100+ fãs ativos', '2%'], ['Manter liga A1–A3', '1%'], ['Superar a melhor liga', '3%']])}
-      <p class="muted small">A semana vai de segunda a domingo e vira na segunda à 1h. O semanal cai no saldo nessa hora.</p></div>`)}
-    ${sec('Liga · fragmentos por dia', `<div class="card">${table([['Top 1% no fechamento do dia', '+3', 'pos'], ['Top 10%', '+2', 'pos'], ['Top 20%', '+1', 'pos'], ['Top 60%', '0'], ['Abaixo disso ou sem live', '−1', 'neg']])}
-      <p class="muted small">+4 fragmentos sobe de liga, −4 cai. Escudos bloqueiam uma perda cada, até 10. O Guardião pode forjar fragmentos (3 chances por semana) e mandar 1 escudo por semana. A posição muda o dia todo: vale a do fechamento.</p></div>`)}
-    ${sec('Saque', `<div class="card">${table([['Taxa (Payoneer e Pix)', 'US$ 3 por saque'], ['Mínimo', 'US$ 9'], ['Pix', 'até US$ 2.500 por saque'], ['Payoneer', 'até o limite diário']])}</div>`)}`
+    <div class="hs-b">${hsH('Como vira dinheiro')}<div class="hm-card hw-eq"><b class="t">250 diamantes = US$ 1</b><p class="hw-sub">Cada diamante vale US$ 0,01 e você fica com a sua parte, que chega a 40% por live. Uma live de 104.000 diamantes dá US$ 416.</p></div></div>
+    <div class="hs-b">${hsH('Regras do TikTok', 'toque para abrir')}
+      ${rule('live', ['Por live', 'até 40%'], [['Menos de 5 min', '20%'], ['5 min ou mais', '30%'], ['10 min ou mais', '35%'], ['25 min ou mais', '38%'], ['5 seguidores novos', '+2%']], '', true)}
+      ${rule('cal', ['Por semana', 'até 13%'], [['1 dia válido (25 min ou mais)', '6%'], ['2 dias válidos ou mais', '8%'], ['10 fãs ativos', '+1%'], ['25 fãs ativos', '+1,5%'], ['100 fãs ativos', '+2%'], ['Manter a liga (A1 a A3)', '+1%'], ['Superar a melhor liga', '+3%']], 'A semana vai de segunda a domingo e vira na segunda à 1h. O semanal cai no saldo nessa hora.')}
+      ${rule('trophy', ['Liga', 'por dia'], [['Top 1% no fechamento do dia', '+3', 'p'], ['Top 10%', '+2', 'p'], ['Top 20%', '+1', 'p'], ['Top 60%', '0'], ['Abaixo disso ou sem live', '−1', 'n']], 'Com +4 fragmentos você sobe de liga e com −4 cai. Cada escudo bloqueia uma perda, até 10. O Guardião pode forjar fragmentos (3 chances por semana) e mandar 1 escudo por semana. A posição muda o dia todo: vale a do fechamento.')}
+      ${rule('bank', ['Saque', 'taxa US$ 3'], [['Mínimo', 'US$ 9'], ['Taxa por saque, Payoneer ou Pix', 'US$ 3'], ['Pix', 'até US$ 2.500 por saque'], ['Payoneer', 'até o limite do dia']])}
+    </div>`
 }
 
 // ---------- Prints ----------

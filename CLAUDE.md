@@ -106,6 +106,11 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   dia, tocar no mesmo dia volta). Folha: frase do mês, **Semana a semana** (`weeksCard`: 6 semanas inteiras, de segunda a domingo, mesmo quando pegam dois
   meses; na Lives a semana mostra só os dias do mês), sequência em cobre com o foguinho (`streakCard`), cartão Seus vídeos e abas Público / Engajamento /
   Ritmo (`statsPane`, `state.stab`). `hsBars` = barras que respondem ao toque (semanas e melhor dia da semana).
+- **Recompensas no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderRewards`, estilos `hw-*` no fim de `style.css`. Topo com o **caminho do
+  dinheiro** (a receber → disponível → na sua conta; tocar numa parada troca o número grande, `state.rstop`; a linha enche conforme a semana passa).
+  **Registrar saque é uma janela** (`openWithdraw`), aberta pelo botão do topo, pela barrinha `hm-mini` e pelo Sacar do Início (`state.toWithdraw`); o atalho
+  "Tudo/Máximo" respeita saldo, limite do dia e teto de US$ 2.500 do Pix. Abas `state.rtab`: Saldo (saques no cartão em cobre, com relatório do contador),
+  Missões (semanal em 13 quadradinhos, liga corrigível, simulador com barra), Limite e Regras (abrem e fecham).
 - **Seus vídeos** (`renderVideos`, rota `videos`, abre pelo cartão abaixo da sequência na Estatísticas): registrar vídeos
   (seletor de data + quantidade + Gravar, que substitui o número do dia e volta a zero), últimos 14 dias, vindos dos vídeos
   comparando **por dia**, "a quantidade influencia?" (lives com vídeo no dia ou na véspera × sem, desde o 1º registro),
@@ -122,8 +127,6 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   pronto (prévia em `design/v3.html`). **Lives aprovada e
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
   **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
-  **Recompensas: prévia feita, esperando ele aprovar** (`design/v6.html`; mudanças prontas em `design/recompensas.patch`, aplicar com `git apply`;
-  estilos `hw-*`). Topo com o caminho do dinheiro (a receber → disponível → na sua conta), Registrar saque virou janela (`openWithdraw`), abas Saldo /
-  Missões / Limite / Regras. Artifact: https://claude.ai/artifact/N9hxmuHw1oJ1xSakQtmQF5
+  **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
   Depois: Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
