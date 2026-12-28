@@ -1,0 +1,449 @@
+diff -ru a/app/app.js b/app/app.js
+--- a/app/app.js	2026-12-28 17:35:15.311811027 +0000
++++ b/app/app.js	2026-12-28 17:35:15.313789060 +0000
+@@ -342,7 +342,7 @@
+     requestAnimationFrame(() => { tick = false; pill.classList.toggle('on', scrollY > 90) })
+   }, { passive: true })
+ }   // a Carreira abre pelo Início; a página da live, pela Lives
+-const DEEP = ['home', 'lives', 'live']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
++const DEEP = ['home', 'lives', 'live', 'stats', 'videos']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
+ const LUXE = ['home', 'career', 'lives', 'live', 'stats', 'videos']   // telas com o topo esmeralda de ponta a ponta (sem o cabeçalho de sempre)
+ function go(tab) {
+   const from = TAB_ORDER.indexOf(state.tab), to = TAB_ORDER.indexOf(tab)
+@@ -499,7 +499,7 @@
+ const mini = document.createElement('div')
+ mini.className = 'hm-mini'; mini.hidden = true
+ function miniBar(tab) {
+-  mini.hidden = !['home', 'lives'].includes(tab)
++  mini.hidden = !['home', 'lives', 'stats'].includes(tab)
+   if (mini.hidden) mini.classList.remove('on')
+   if (!mini.isConnected) document.body.append(mini)
+ }
+@@ -882,13 +882,14 @@
+ }
+ 
+ // cartões aparecem ao rolar, em cascata; as linhas de dentro entram uma por uma e os gráficos só se formam quando aparecem
+-const REVEAL = '.hm-lead, .hl-seg, .hm-card, .hm-car, .hm-h, .st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
++const REVEAL = '.hm-lead, .hl-seg, .hs-b > .st-stale, .hs-b > .ld-note, .hm-card, .hm-car, .hm-h, .st-stale, .feature, .life, .fxp, .sec, .month, .seg, .best, .chartcard, .card, .form, .proj, .ret, .rec, .quad, .empty, .cx-teaser, .vd-today, .nx-card, .ls-seg, .lx-h, .nx-h, .ld-note, .st-streak, .nb-leg, .ls-c3, .lx-lead, .st-empty'
+ function reveal(root) {
+   root.querySelectorAll('[data-count]').forEach(countUp)
+   root.querySelectorAll('.lv .crown, .rec.new .rt svg').forEach(x => x.classList.add('wiggle'))
+   root.querySelectorAll(REVEAL).forEach(el => {
+     if (el.parentElement.closest('.reveal')) return   // já entra junto com o cartão de fora
+     el.querySelectorAll('.nx-row, .cx-yr, .st-c, .rk, .ls-cr').forEach((r, k) => r.style.setProperty('--r', k))
++    if (el.matches('.hl-cmp')) [...el.children].forEach((r, k) => r.style.setProperty('--r', k))
+     el.classList.add('reveal')
+     revealer.observe(el)
+   })
+@@ -1394,7 +1395,88 @@
+ const stPill = (cur, before) => { if (!before || cur == null) return ''; const p = Math.round((cur - before) / before * 100); return `<em class="${p >= 0 ? 'u' : 'd'}">${p >= 0 ? '↑' : '↓'} ${Math.abs(p)}%</em>` }
+ const stRow = (icon, label, sub, value, pill = '', tone = 'g') => `<div class="nx-row"><span class="si ${tone}">${ic(icon)}</span><div><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="nx-v"><b>${esc(value)}</b>${pill}</div></div>`
+ const stNote = (icon, html) => `<p class="ld-note">${ic(icon)}<span>${html}</span></p>`
+-const stEmpty = msg => `<div class="lx-block"><p class="st-empty">${esc(msg)}</p></div>`
++const stEmpty = msg => `<div class="hs-b"><p class="st-empty">${esc(msg)}</p></div>`
++// Estatísticas: título de cada parte, linha com comparação e cartão de barras que respondem ao toque
++const hsH = (title, right = '') => `<div class="hm-h"><h3>${esc(title)}</h3>${right ? `<span>${esc(right)}</span>` : ''}</div>`
++const hsPct = (cur, before) => { if (!before || cur == null) return '<em></em>'; const p = Math.round((cur - before) / before * 100); return `<em class="${p < 0 ? 'd' : p ? '' : 'z'}">${p ? (p > 0 ? '↑ ' : '↓ ') : ''}${Math.abs(p)}%</em>` }
++const hsRow = (icon, label, sub, value, pct = '<em></em>') => `<div><span class="hm-i">${ic(icon)}</span><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><b>${esc(value)}</b>${pct}</div>`
++function hsBars(items, sel) {
++  const top = Math.max(...items.map(x => x.v), 1)
++  return `<div class="hm-card hs-bars">${items.map((x, k) => `<div class="hs-d" ${k === sel ? '' : 'hidden'}><p>${esc(x.name)}<small>${esc(x.note || '')}</small></p><div><b>${esc(mil1(x.v))}</b><span>${x.sub || ''}</span></div>
++      <dl>${x.kv.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl></div>`).join('')}
++    <div class="hs-col" style="--n:${items.length}">${items.map((x, k) => `<button type="button" data-bar="${k}" class="${x.v === top ? 'hs-top' : ''}" style="--i:${k}" aria-pressed="${k === sel}" aria-label="${esc(x.name)}: ${esc(mil1(x.v))}"><b>${x.v ? esc(x.v >= 1e6 ? mil1(x.v) : compactK(x.v)) : '0'}</b><u><i style="height:${(x.v / top * 100).toFixed(1)}%"></i></u><span>${esc(x.tick)}</span></button>`).join('')}</div></div>`
++}
++
++// semana a semana (segunda a domingo): as últimas 6 até o mês escolhido; a semana em andamento compara com a anterior até o mesmo dia
++function weeksCard(lives, ym) {
++  const t = today(), monthEnd = `${ym}-${String(new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate()).padStart(2, '0')}`
++  const first = lives.map(l => l.date).filter(Boolean).sort()[0]
++  if (!first) return ''
++  const mon = d => weekStartOf(new Date(`${d}T12:00`))
++  const items = []
++  for (let w = mon(monthEnd < t ? monthEnd : t), k = 0; k < 6 && w >= mon(first); k++, w = addDays(w, -7)) {
++    const end = addDays(w, 6), now = t >= w && t <= end
++    const ls = lives.filter(l => l.date >= w && l.date <= end), v = sumOf(ls, 'diamonds'), min = sumOf(ls, 'duration_min')
++    const before = sumOf(lives.filter(l => l.date >= addDays(w, -7) && l.date <= (now ? addDays(t, -7) : addDays(w, -1))), 'diamonds')
++    const p = before && v ? Math.round((v - before) / before * 100) : null
++    const a = new Date(`${w}T12:00`), b = new Date(`${end}T12:00`)
++    items.unshift({ v, tick: `${a.getDate()}–${b.getDate()}`, note: now ? 'esta semana' : '',
++      name: a.getMonth() === b.getMonth() ? `${a.getDate()} a ${b.getDate()} de ${monShort(b)}` : `${a.getDate()} ${monShort(a)} a ${b.getDate()} ${monShort(b)}`,
++      sub: p == null ? '' : `<em class="${p < 0 ? 'd' : ''}">${p > 0 ? '↑ ' : p < 0 ? '↓ ' : ''}${Math.abs(p)}%</em> da anterior${now ? ' até aqui' : ''}`,
++      kv: [['lives', String(ls.length)], ['por hora', min ? mil1(v / (min / 60)) : '—'], ['ao vivo', hours(min)]] })
++  }
++  if (items.length < 2 || !items.some(x => x.v)) return ''
++  return hsH('Semana a semana', 'diamantes') + hsBars(items, items.length - 1)
++}
++
++// curva do mês: diamantes somados dia a dia, o mês anterior atrás e a previsão pontilhada
++function monthCurve(s, prev, ym, total) {
++  const t = today(), isCur = ym === t.slice(0, 7), n = new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(), last = isCur ? +t.slice(8) : n
++  // com o total vindo do resumo do TikTok, a curva das lives é esticada até ele (por isso o "cerca de")
++  const cumOf = st => {
++    const sum = sumOf(st.ls, 'diamonds'), k = sum ? st.gems / sum : 0, c = [0]
++    for (let d = 1; d <= 31; d++) c[d] = c[d - 1] + sumOf(st.ls.filter(l => +l.date.slice(8) === d), 'diamonds') * k
++    return c
++  }
++  if (!sumOf(s.ls, 'diamonds')) return null
++  const c = cumOf(s), pc = prev && sumOf(prev.ls, 'diamonds') ? cumOf(prev) : null
++  const val = d => (d <= last ? c[d] : s.gems + (total - s.gems) * (d - last) / (n - last))
++  const W = 346, H = 138, top = Math.max(total, pc ? pc[n] : 0) * 1.06, x = d => 8 + d / n * (W - 20), y = v => H - 4 - v / top * (H - 14)
++  const pts = (f, to) => Array.from({ length: to + 1 }, (_, d) => `${x(d).toFixed(1)},${y(f(d)).toFixed(1)}`).join('L')
++  const ex = x(last).toFixed(1), ey = y(c[last]).toFixed(1)
++  const about = s.fromSummary ? 'cerca de ' : ''
++  const html = `<div class="hs-curve" role="img" aria-label="Diamantes somados dia a dia em ${esc(monthWord(ym))}"><svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="hsl"><stop stop-color="#5fc98f"/><stop offset="1" stop-color="#dcffb8"/></linearGradient><linearGradient id="hsa" x2="0" y2="1"><stop stop-color="#c6f59a" stop-opacity=".38"/><stop offset="1" stop-color="#c6f59a" stop-opacity="0"/></linearGradient></defs>
++    ${[.33, .66, 1].map(k => `<line class="g" x1="8" x2="${W - 12}" y1="${y(top / 1.06 * k).toFixed(1)}" y2="${y(top / 1.06 * k).toFixed(1)}"/>`).join('')}
++    ${pc ? `<path class="p" d="M${pts(d => pc[d], n)}"/>` : ''}<path class="a" fill="url(#hsa)" d="M${pts(d => c[d], last)}L${ex},${H - 4}L8,${H - 4}z"/><path class="l" pathLength="1" d="M${pts(d => c[d], last)}"/>
++    ${last < n ? `<path class="n" d="M${ex},${ey}L${x(n).toFixed(1)},${y(total).toFixed(1)}"/><circle class="e" cx="${x(n).toFixed(1)}" cy="${y(total).toFixed(1)}" r="4.5" fill="#084c3a" stroke="#d6ffaa" stroke-width="2.5"/>` : ''}
++    <g class="e"><circle class="hm-halo" cx="${ex}" cy="${ey}" r="15" fill="#c6f59a" opacity=".5"/><circle cx="${ex}" cy="${ey}" r="6.5" fill="#fff"/><circle cx="${ex}" cy="${ey}" r="3" fill="#0c6a50"/></g>
++    <g class="s"><line y1="0" y2="${H - 4}"/><circle class="s2" r="4" fill="#fff" fill-opacity=".75"/><circle class="s1" r="7" fill="#fff"/></g></svg>
++    <div class="hs-ax">${[1, 10, 20, n].map(d => `<span style="left:${(x(d) / W * 100).toFixed(1)}%">${d}</span>`).join('')}</div></div>`
++  // arrastar mostra o total até aquele dia; tocar de novo no mesmo dia volta
++  const bind = root => {
++    const el = root.querySelector('.hs-curve'), big = root.querySelector('.hl-num'), read = root.querySelector('.hl-read'), big0 = big.innerHTML, read0 = read.innerHTML
++    let shown = 0, down = null
++    const at = e => { const b = el.getBoundingClientRect(); return Math.min(Math.max(Math.round(((e.clientX - b.left) / b.width * W - 8) / (W - 20) * n), 1), n) }
++    const show = d => {
++      if (d === shown) return
++      shown = d
++      el.classList.toggle('on', !!d)
++      if (!d) { big.innerHTML = big0; read.innerHTML = read0; return }
++      const v = val(d), day = d <= last ? c[d] - c[d - 1] : 0, X = x(d).toFixed(1)
++      const l = el.querySelector('.s line'); l.setAttribute('x1', X); l.setAttribute('x2', X)
++      const s1 = el.querySelector('.s1'), s2 = el.querySelector('.s2'); s1.setAttribute('cx', X); s1.setAttribute('cy', y(v).toFixed(1))
++      if (pc) { s2.setAttribute('cx', X); s2.setAttribute('cy', y(pc[d]).toFixed(1)) } else s2.style.display = 'none'
++      big.innerHTML = `<small>${d > last ? 'previsto ' : ''}até o dia ${d}</small><b>${esc(compact(v))}</b><span class="lx-pct">${d > last ? '<i>previsão</i>no ritmo de hoje' : day ? `<i>+${about}${esc(mil1(day))}</i>no dia` : 'sem live no dia'}</span>`
++      read.innerHTML = pc ? `<span><i class="o" style="margin-left:0"></i>${esc(monthWord(prevYm(ym)))} até o dia ${d}: <b>${esc(compact(pc[d]))}</b></span>` : read0
++    }
++    el.addEventListener('pointerdown', e => { down = { d: at(e), was: shown, moved: false }; try { el.setPointerCapture(e.pointerId) } catch {} ; show(down.d) })
++    el.addEventListener('pointermove', e => { if (down) { const d = at(e); if (d !== down.d) down.moved = true; show(d) } })
++    el.addEventListener('pointerup', () => { if (down && !down.moved && down.was === down.d) show(0); down = null })
++    el.addEventListener('pointercancel', () => { if (down) show(down.was); down = null })
++    big.addEventListener('click', () => show(0))
++  }
++  return { html, bind }
++}
+ // foguinho da sequência: fogo colorido (amarelo → laranja → vermelho) com miolo claro
+ const FLAME = `<svg class="st-flame" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="flo" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff4d2e"/><stop offset=".55" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ffc24a"/></linearGradient><linearGradient id="fli" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffd25c"/><stop offset="1" stop-color="#fff6d6"/></linearGradient></defs><path fill="url(#flo)" stroke="none" d="M12.6 2.2c.5 3.1-1.3 4.8-2.9 6.6C8 10.7 6.2 12.6 6.2 15.5c0 3.5 2.6 6.3 5.9 6.3s5.9-2.6 5.9-6.3c0-2.5-1.1-4.4-2.4-6-.3 1.4-1 2.4-2.1 2.9.5-3.7-.4-7.4-1.9-10.2z"/><path fill="url(#fli)" stroke="none" d="M12.1 21.8c-1.9 0-3.3-1.4-3.3-3.3 0-2 1.3-3.1 2.3-4.5.3 1 .9 1.7 1.7 2 0-1.3.5-2.5 1.3-3.4 1 1.3 1.8 2.8 1.8 4.4 0 2.6-1.6 4.8-3.8 4.8z"/></svg>`
+ 
+@@ -1418,11 +1500,11 @@
+   const cells = Array.from({ length: 14 }, (_, i) => {
+     const x = new Date(); x.setDate(x.getDate() - 13 + i)
+     const letter = x.toLocaleDateString('pt-BR', { weekday: 'narrow' }).toUpperCase()
+-    return `<span class="${days.has(ymd(x)) ? 'on' : ''} ${i === 13 ? 'now' : ''}" style="--i:${i}"><i></i>${letter}</span>`
++    return `<span class="${days.has(ymd(x)) ? 'on' : ''} ${i === 13 ? 'now' : ''}"><i style="--i:${i}"></i>${letter}</span>`
+   }).join('')
+-  const title = streak ? `${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} com live` : 'Nenhuma live ontem nem hoje'
+-  const sub = streak && streak >= best ? 'é o seu recorde! 🎉' : `${streak ? `faltam ${best - streak} pro` : 'seu'} recorde de ${best} ${best === 1 ? 'dia' : 'dias'}${liveToday ? '' : ' · hoje ainda não teve live'}`
+-  return `<div class="st-streak"><div class="st-sh"><span class="st-fl"><i class="st-glow"></i>${FLAME}</span><div><small>SEQUÊNCIA</small><b>${title}</b><span>${sub}</span></div></div><div class="st-days">${cells}</div></div>`
++  const title = streak ? `${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'}` : 'Nenhuma live ontem nem hoje'
++  const sub = streak && streak >= best ? 'é o seu recorde!' : `${streak ? `${best - streak === 1 ? 'falta 1' : `faltam ${best - streak}`} para o` : 'seu'} recorde de ${best} ${best === 1 ? 'dia' : 'dias'}${liveToday ? '' : ', e hoje ainda não teve live'}`
++  return `<div class="hm-car hs-str"><div class="hs-sh"><span class="st-fl"><i class="st-glow"></i>${FLAME}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="hs-days">${cells}</div></div>`
+ }
+ 
+ // Público: visualizações → espectadores → presenteadores → seguidores
+@@ -1432,12 +1514,12 @@
+   if (!F.views || !F.unique) return ''
+   const P = prev ? f(prev) : {}
+   const rows = [
+-    stRow('eye', 'Visualizações', 'total do mês', mil1(F.views), stPill(F.views, P.views)),
+-    stRow('user', 'Espectadores', `${dec(F.unique / F.views * 100, 0)}% das visualizações`, mil1(F.unique), stPill(F.unique, P.unique)),
+-    F.gifters ? stRow('gem', 'Presenteadores', `${dec(F.gifters / F.unique * 100)}% do público`, int(F.gifters), stPill(F.gifters / F.unique, P.unique ? P.gifters / P.unique : 0)) : '',
+-    stRow('heart', 'Novos seguidores', `${dec(F.followers / F.unique * 1000)} a cada mil espectadores`, '+' + int(F.followers), stPill(F.followers / F.unique, P.unique ? P.followers / P.unique : 0)),
++    hsRow('eye', 'Visualizações', 'total do mês', mil1(F.views), hsPct(F.views, P.views)),
++    hsRow('user', 'Espectadores', `${dec(F.unique / F.views * 100, 0)}% das visualizações`, mil1(F.unique), hsPct(F.unique, P.unique)),
++    F.gifters ? hsRow('gem', 'Presenteadores', `${dec(F.gifters / F.unique * 100)}% do público`, int(F.gifters), hsPct(F.gifters / F.unique, P.unique ? P.gifters / P.unique : 0)) : '',
++    hsRow('heart', 'Novos seguidores', `${dec(F.followers / F.unique * 1000)} por mil espectadores`, '+' + int(F.followers), hsPct(F.followers / F.unique, P.unique ? P.followers / P.unique : 0)),
+   ].join('')
+-  return `<div class="lx-block">${stH('PÚBLICO', prev ? `VS ${esc(monthWord(prevYm(state.smonth)).toUpperCase())}` : '')}<div class="nx-card">${rows}</div>
++  return `<div class="hs-b">${hsH('Alcance', prev ? `comparado a ${monthWord(prevYm(state.smonth))}` : '')}<div class="hm-card hl-cmp">${rows}</div>
+     ${F.gifters ? stNote('gem', `Média de <b>${esc(int(Math.round(F.gems / F.gifters)))}</b> diamantes por presenteador.`) : ''}</div>`
+ }
+ 
+@@ -1452,23 +1534,23 @@
+   const pts = (cur, before) => {
+     if (before == null || cur == null) return '<em></em>'
+     const d = cur - before
+-    return d === 0 ? '<em>=</em>' : `<em class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '↑' : '↓'} ${Math.abs(d)} ${Math.abs(d) === 1 ? 'pt' : 'pts'}</em>`
++    return d === 0 ? '<em>=</em>' : `<em class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '↑' : '↓'} ${Math.abs(d)} pt</em>`
+   }
+   const ages = AGE_ORDER.filter(k => a.ages?.[k] != null && a.ages[k] <= 100 && (k !== '13-17' || a.ages[k] > 0)).map(k => [k, a.ages[k]])
+   const countries = mergeCountries([], (a.countries || []).map(([n, v]) => [n.replace(/^(?:[A-Z][A-Za-z]{0,2}\s)+(?=[A-Z][a-z])/, ''), v]))
+   const topAge = Math.max(...ages.map(([, v]) => v), 1)
+   const bc = Object.fromEntries(b.countries || [])
+   const fd = b.female_pct != null ? a.female_pct - b.female_pct : 0
+-  return `<div class="lx-block">${stH('SEU PÚBLICO')}<div class="nx-card st-aud">
++  return `<div class="hs-b">${hsH('Seu público')}<div class="hm-card st-aud">
+     ${a.female_pct != null ? `
+-    <div class="st-ah"><small>GÊNERO</small><span class="st-lg"><i class="f"></i>mulheres <i class="m"></i>homens</span></div>
++    <div class="st-ah"><h4>Gênero</h4><span class="st-lg"><i class="f"></i>mulheres <i class="m"></i>homens</span></div>
+     <div class="st-g"><i style="width:${a.female_pct}%">${a.female_pct}%</i><i style="width:${a.male_pct}%">${a.male_pct}%</i></div>
+     ${b.female_pct != null ? `<p class="st-gc">${esc(pName)}: ${b.female_pct}% · ${b.male_pct}%${fd ? ` <em class="${fd > 0 ? 'up' : 'dn'}">${fd > 0 ? '↑' : '↓'} ${Math.abs(fd)} ${Math.abs(fd) === 1 ? 'pt' : 'pts'} mulheres</em>` : ''}</p>` : ''}` : ''}
+-    ${ages.length ? `<div class="st-ah"><small>IDADE</small><span>% do público</span></div>
+-    ${ages.map(([k, v]) => `<div class="cx-yr ${v === topAge ? 'cx-best' : ''}"><span>${k.replace('-', '–')}${b.ages?.[k] != null ? `<small>${esc(pName.slice(0, 3))}.: ${b.ages[k]}%</small>` : ''}</span><i><i style="width:${(v / topAge * 100).toFixed(1)}%"></i></i><b>${v}%</b></div>`).join('')}` : ''}
+-    ${countries.length ? `<div class="st-ah"><small>PAÍSES</small><span>${b.countries ? `vs ${esc(pName)}` : ''}</span></div>
++    ${ages.length ? `<div class="st-ah"><h4>Idade</h4><span>% do público</span></div>
++    ${ages.map(([k, v]) => `<div class="cx-yr ${v === topAge ? 'cx-top' : ''}"><span>${k.replace('-', '–')}${b.ages?.[k] != null ? `<small>${esc(pName.slice(0, 3))}.: ${b.ages[k]}%</small>` : ''}</span><i><i style="width:${(v / topAge * 100).toFixed(1)}%"></i></i><b>${v}%</b></div>`).join('')}` : ''}
++    ${countries.length ? `<div class="st-ah"><h4>Países</h4><span>${b.countries ? `comparado a ${esc(pName)}` : ''}</span></div>
+     ${countries.map(([n, v]) => { const [flag, name] = COUNTRY[n] || ['', n]; return `<div class="st-c"><span>${flag ? flag + ' ' : ''}${esc(name)}</span><b>${v}%</b>${n === 'Others' ? '<em></em>' : pts(v, bc[n])}</div>` }).join('')}` : ''}
+-    <p class="st-foot">${ic('cal')}${a.period ? `Dados de ${esc(a.period[0].slice(8))} a ${esc(shortDate(`${a.period[1]}T12:00`))} · ` : ''}${ym === today().slice(0, 7) ? `print de ${esc(shortDate(row.updated_at))} · atualize toda semana` : `resumo de ${esc(monthWord(ym))}`}</p>
++    <p class="st-foot">${ic('cal')}${a.period ? `Dados de ${esc(a.period[0].slice(8))} a ${esc(shortDate(`${a.period[1]}T12:00`))}. ` : ''}${ym === today().slice(0, 7) ? `Print de ${esc(shortDate(row.updated_at))}: mande um novo toda semana.` : `Resumo de ${esc(monthWord(ym))}.`}</p>
+   </div></div>`
+ }
+ 
+@@ -1482,7 +1564,7 @@
+   const am = lastSummaryMonth(ym, hasAudience)
+   // quando o que aparece é de um mês anterior, um aviso no fim
+   if (am) return am !== ym ? audienceCard(am, ym).replace(/<\/div>$/, `${staleNote(am, ym)}</div>`) : audienceCard(am, ym)
+-  return `<div class="lx-block">${stH('SEU PÚBLICO')}<div class="st-stale">${ic('cam')}<span><b>Seu público</b> (gênero, idade e países) aparece quando você manda os prints do resumo do mês: Overview e Viewer insights.</span><button type="button" class="st-cta" data-open-prints>Mandar prints</button></div></div>`
++  return `<div class="hs-b">${hsH('Seu público')}<div class="st-stale">${ic('cam')}<span><b>Seu público</b> (gênero, idade e países) aparece quando você manda os prints do resumo do mês: Overview e Viewer insights.</span><button type="button" class="st-cta" data-open-prints>Mandar prints</button></div></div>`
+ }
+ 
+ // Engajamento: a cada mil visualizações, por espectador e quanto vale cada mil visualizações
+@@ -1497,12 +1579,12 @@
+   if (!F.views) return ''
+   const P = prev ? f(prev) : {}
+   const rows = [
+-    F.com != null && stRow('heart', 'Comentários', 'a cada mil visualizações', dec(F.com, 0), stPill(F.com, P.com)),
+-    F.sha != null && stRow('live', 'Compartilhamentos', 'a cada mil visualizações', dec(F.sha, 0), stPill(F.sha, P.sha)),
+-    F.per != null && stRow('gem', 'Diamantes por espectador', 'média do mês', dec(F.per, 2), stPill(F.per, P.per)),
+-    F.mil != null && stRow('usd', 'Cada mil visualizações', 'quanto rendeu em reais', brl0(F.mil), stPill(F.mil, P.mil), 'c'),
++    F.com != null && hsRow('heart', 'Comentários', 'a cada mil visualizações', dec(F.com, 0), hsPct(F.com, P.com)),
++    F.sha != null && hsRow('live', 'Compartilhamentos', 'a cada mil visualizações', dec(F.sha, 0), hsPct(F.sha, P.sha)),
++    F.per != null && hsRow('gem', 'Diamantes por espectador', 'média do mês', dec(F.per, 2), hsPct(F.per, P.per)),
++    F.mil != null && hsRow('usd', 'Mil visualizações', 'renderam em reais', brl0(F.mil), hsPct(F.mil, P.mil)),
+   ].filter(Boolean).join('')
+-  return `<div class="lx-block">${stH('ENGAJAMENTO', prev ? `VS ${esc(monthWord(prevYm(state.smonth)).toUpperCase())}` : '')}<div class="nx-card">${rows}</div></div>`
++  return `<div class="hs-b">${hsH('Interação', prev ? `comparado a ${monthWord(prevYm(state.smonth))}` : '')}<div class="hm-card hl-cmp">${rows}</div></div>`
+ }
+ 
+ // Retenção: tempo médio assistido e pico médio
+@@ -1517,8 +1599,8 @@
+   const top = Math.max(cur, before) * 1.15
+   const bar = (label, v, on) => `<div class="cx-yr ${on ? 'cx-cur' : ''}"><span>${esc(label)}</span><i><i style="width:${(v / top * 100).toFixed(1)}%"></i></i><b>${watchTime(v)}</b></div>`
+   const peak = avgOf(s.agg, 'peak_viewers'), pPeak = prev && !mixed ? avgOf(prev.agg, 'peak_viewers') : 0
+-  return `<div class="lx-block">${stH('RETENÇÃO')}<div class="nx-card st-ret">
+-    <div class="st-rh"><div><small>TEMPO MÉDIO ASSISTIDO</small><b>${watchTime(cur)}</b></div>${d != null ? `<em class="${d >= 0 ? 'u' : 'd'}">${d >= 0 ? '↑' : '↓'} ${watchTime(Math.abs(d))} vs ${esc(pName)}</em>` : ''}</div>
++  return `<div class="hs-b">${hsH('Retenção')}<div class="hm-card st-ret">
++    <div class="st-rh"><div><small>tempo médio assistido</small><b>${watchTime(cur)}</b></div>${d != null ? `<em class="${d >= 0 ? 'u' : 'd'}">${d ? `${d > 0 ? '↑' : '↓'} ${watchTime(Math.abs(d))}` : 'igual a'} ${d ? 'de ' : ''}${esc(pName)}</em>` : ''}</div>
+     ${before ? bar(pName, before, false) : ''}${bar(monthWord(ym), cur, true)}
+     ${peak ? `<div class="st-kv"><span>Pico médio por live</span><b>${esc(int(Math.round(peak)))}${pPeak ? ` <small>(${esc(pName.slice(0, 3))}.: ${esc(int(Math.round(pPeak)))})</small>` : ''}</b></div>` : ''}
+   </div>${mixed ? stNote('cal', `${esc(cap(monthWord(s.fromSummary ? ym : prevYm(ym))))} vem do resumo do mês do TikTok, que mede o tempo médio de um jeito diferente da média das lives.`) : s.fromSummary ? stNote('cal', 'Do resumo do mês do TikTok.') : ''}</div>`
+@@ -1534,9 +1616,9 @@
+     return { d, n: g.length, v: g.length ? sumOf(g, 'diamonds') / g.length : 0 }
+   })
+   const best = avg.reduce((a, b) => (b.v > a.v ? b : a))
+-  return `<div class="lx-block">${stH('MELHOR DIA DA SEMANA', 'MÉDIA POR LIVE')}<div class="nx-card st-chart">
+-    <div class="st-wk">${avg.map((a, k) => `<div class="${a === best ? 'wk-top' : ''}" style="--i:${k}"><b>${a.v ? esc(compactK(a.v)) : ''}</b><i style="height:${(a.v / best.v * 100).toFixed(1)}%"></i><span>${names[a.d][0]}</span></div>`).join('')}</div>
+-    ${stNote('trophy', `<b>${names[best.d]}</b> rende mais: média de <b>${esc(mil1(best.v))}</b> diamantes por live.`)}</div></div>`
++  const min = d => sumOf(ls.filter(l => new Date(`${l.date}T12:00`).getDay() === d), 'duration_min')
++  const items = avg.map(a => { const h = min(a.d) / 60, g = a.v * a.n; return { v: a.v, tick: names[a.d].slice(0, 3).toLowerCase(), name: names[a.d], note: a === best ? 'seu melhor dia' : '', sub: 'por live, em média', kv: [['lives', String(a.n)], ['por hora', h ? mil1(g / h) : '—'], ['maior live', a.n ? mil1(Math.max(...ls.filter(l => new Date(`${l.date}T12:00`).getDay() === a.d).map(l => Number(l.diamonds)))) : '—']] } })
++  return `<div class="hs-b">${hsH('Melhor dia da semana', 'todas as lives')}${hsBars(items, avg.indexOf(best))}</div>`
+ }
+ const compactK = v => (v >= 1e6 ? `${dec(v / 1e6, 1)}M` : `${int(Math.round(v / 1e3))}K`)
+ 
+@@ -1550,7 +1632,7 @@
+     return { label, n: g.length, v: h ? sumOf(g, 'diamonds') / h : 0 }
+   }).filter(g => g.n)
+   const best = groups.reduce((a, b) => (b.v > a.v ? b : a))
+-  return `<div class="lx-block">${stH('DURAÇÃO IDEAL', 'DIAMANTES POR HORA')}<div class="nx-card st-chart">
++  return `<div class="hs-b">${hsH('Duração ideal', 'diamantes por hora')}<div class="hm-card hs-dur">
+     ${groups.map(g => `<div class="cx-yr ${g === best ? 'cx-best' : ''}"><span>${g.label}<small>${g.n} ${g.n === 1 ? 'live' : 'lives'}</small></span><i><i style="width:${(g.v / best.v * 100).toFixed(1)}%"></i></i><b>${esc(mil1(g.v))}/h</b></div>`).join('')}
+     ${stNote('clock', `Lives de <b>${best.label.toLowerCase()}</b> rendem mais diamantes por hora.`)}</div></div>`
+ }
+@@ -1562,8 +1644,8 @@
+   const rows = [...by].filter(([, g]) => g.length > 1).map(([t, g]) => ({ t, n: g.length, avg: sumOf(g, 'diamonds') / g.length, best: Math.max(...g.map(l => Number(l.diamonds))) }))
+     .sort((a, b) => b.avg - a.avg).slice(0, 5)
+   if (rows.length < 2) return ''
+-  return `<div class="lx-block">${stH('TÍTULOS CAMPEÕES', 'MÉDIA POR LIVE')}<div class="nx-card st-rk">${rows.map((r, i) => `
+-    <div class="rk"><span class="pos ${i === 0 ? 'g' : ''}">${i + 1}º</span><div class="t"><b>${esc(r.t)}</b><span>${r.n} lives · melhor ${esc(mil1(r.best))}</span></div><b>${esc(mil1(r.avg))}</b></div>`).join('')}</div></div>`
++  return `<div class="hs-b">${hsH('Títulos campeões', 'média por live')}<div class="hm-card st-rk">${rows.map((r, i) => `
++    <div class="rk"><span class="pos ${i === 0 ? 'g' : ''}">${i + 1}</span><div class="t"><b>${esc(r.t)}</b><span>${r.n} lives, maior ${esc(mil1(r.best))}</span></div><b>${esc(mil1(r.avg))}</b></div>`).join('')}</div></div>`
+ }
+ 
+ // recordes desde que as lives são registradas no app
+@@ -1580,17 +1662,17 @@
+     if (run > best) { best = run; bestEnd = d }
+   })
+   const fresh = d => d && (Date.now() - new Date(`${d}T12:00`)) / 864e5 <= 7
+-  const when = d => `${shortDate(`${d}T12:00`)}${fresh(d) ? ' · novo recorde' : ''}`
++  const when = d => `${shortDate(`${d}T12:00`)}${fresh(d) ? ', novo recorde' : ''}`
+   const gem = top('diamonds'), fol = top('new_followers'), peak = top('peak_viewers')
+   const rows = [
+-    gem && stRow('trophy', 'Maior live', when(gem.date), mil1(Number(gem.diamonds)), '', fresh(gem.date) ? 'c' : 'g'),
+-    fol && stRow('user', 'Mais seguidores numa live', when(fol.date), '+' + int(fol.new_followers), '', fresh(fol.date) ? 'c' : 'g'),
+-    peak && stRow('eye', 'Maior pico', when(peak.date), int(peak.peak_viewers), '', fresh(peak.date) ? 'c' : 'g'),
+-    bestMonth && bestMonth[1] && stRow('cal', 'Melhor mês', new Date(`${bestMonth[0]}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), compact(bestMonth[1])),
+-    best > 1 && stRow('flame', 'Maior sequência', `até ${new Date(`${bestEnd}T12:00`).toLocaleDateString('pt-BR')}`, `${best} dias`),
++    gem && hsRow('trophy', 'Maior live', when(gem.date), mil1(Number(gem.diamonds))),
++    fol && hsRow('user', 'Mais seguidores numa live', when(fol.date), '+' + int(fol.new_followers)),
++    peak && hsRow('eye', 'Maior pico', when(peak.date), int(peak.peak_viewers)),
++    bestMonth && bestMonth[1] && hsRow('cal', 'Melhor mês', new Date(`${bestMonth[0]}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), compact(bestMonth[1])),
++    best > 1 && hsRow('flame', 'Maior sequência', `até ${new Date(`${bestEnd}T12:00`).toLocaleDateString('pt-BR')}`, `${best} dias`),
+   ].filter(Boolean)
+   if (!rows.length) return ''
+-  return `<div class="lx-block">${stH('RECORDES')}<div class="nx-card">${rows.join('')}</div>${stNote('trophy', 'Recordes desde que você começou a registrar as lives no app.')}</div>`
++  return `<div class="hs-b">${hsH('Recordes')}<div class="hm-card hl-cmp solo">${rows.join('')}</div>${stNote('trophy', 'Recordes desde que você começou a registrar as lives no app.')}</div>`
+ }
+ 
+ const STABS = [['pub', 'Público'], ['eng', 'Engajamento'], ['rit', 'Ritmo']]
+@@ -1635,36 +1717,60 @@
+   const brlK = v => (v >= 1e6 ? `R$ ${dec(v / 1e6, 2)}M` : v >= 1e3 ? `R$ ${dec(v / 1e3, 1).replace(/,0$/, '')}K` : brl0(v))
+   const [mw, yw] = new Date(`${ym}-15T12:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).split(' de ')
+ 
++  const curve = monthCurve(s, prev, ym, total)
++  const pName = prev ? monthWord(months[i - 1]) : ''
++  const pt = total && prev?.gems ? Math.round((total - prev.gems) / prev.gems * 100) : null   // o mês fechado contra o anterior inteiro
++  const wd = [0, 1, 2, 3, 4, 5, 6].map(d => avgOf(lives.filter(l => new Date(`${l.date}T12:00`).getDay() === d), 'diamonds'))
++  const strong = lives.length >= 5 ? ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][wd.indexOf(Math.max(...wd))] : ''
++  const lead = [
++    !total ? `Nenhuma live registrada em ${esc(mName)}${isCur ? ' ainda' : ''}.`
++      : pt == null ? '' : `${isCur ? `No ritmo de hoje, ${esc(mName)} fecha` : `${esc(cap(mName))} fechou`} <em>${pt ? `${Math.abs(pt)}% ${pt > 0 ? 'acima' : 'abaixo'}` : 'igual'}</em> ${pt ? 'de' : 'a'} ${esc(pName)}.`,
++    strong ? `<b>${strong}</b> é o seu dia mais forte.` : '',
++  ].filter(Boolean).join(' ')
++  const move = `<button type="button" data-smonth="-1" aria-label="Mês anterior" ${i === 0 ? 'disabled' : ''}>${ic('back')}</button>|<button type="button" data-smonth="1" aria-label="Próximo mês" ${i === months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button>`.split('|')
++  mini.innerHTML = `<div><b>${total ? esc(compact(total)) : '0'}</b><span>${isCur && total ? 'previsto em' : 'em'} ${esc(mName)}</span></div><div class="hl-mv">${move.join('')}</div>`
+   view.innerHTML = `
+-    <div class="lx ls st">
+-      <section class="lx-hero">
+-        <div class="lx-bar"><span>ESTATÍSTICAS</span><button type="button" class="lx-prints" data-prints>${ic('cam')}Prints<i class="due" hidden></i></button></div>
+-        <div class="ls-month">
+-          <button type="button" data-smonth="-1" aria-label="Mês anterior" ${i === 0 ? 'disabled' : ''}>${ic('back')}</button>
+-          <div><b>${esc(cap(mw))} <em>${esc(yw)}</em></b><small>${s.ls.length} ${s.ls.length === 1 ? 'live' : 'lives'} · ${s.days} ${s.days === 1 ? 'dia' : 'dias'} de live</small></div>
+-          <button type="button" data-smonth="1" aria-label="Próximo mês" ${i === months.length - 1 ? 'disabled' : ''}>${ic('chev')}</button>
+-        </div>
+-        <div class="ls-big"><small>${esc(mName.toUpperCase())} ${isCur ? 'DEVE FECHAR COM' : 'FECHOU COM'}</small><b data-proj>${total ? esc(compact(total)) : '—'}</b>
+-          ${isCur && total ? `<span class="ls-pill"><i>dia ${day} de ${nDays}</i>no ritmo de hoje</span>` : pg != null ? `<span class="ls-pill"><i>${pg >= 0 ? '↑' : '↓'} ${Math.abs(pg)}%</i>vs ${esc(monthWord(months[i - 1]))}</span>` : ''}</div>
+-        ${isCur && total ? `<div class="st-prog"><i style="width:${(s.gems / total * 100).toFixed(1)}%"></i><u style="left:${(s.gems / total * 100).toFixed(1)}%"></u></div>
+-        <div class="st-progl"><span>${esc(compact(s.gems))} até agora</span><span>+${esc(compact(total - s.gems))} previstos</span></div>` : ''}
+-        <div class="lx-glass">
+-          <div><small><i>${ic('usd')}</i>em dólares</small><b class="num">${total ? esc(usdK(totalUsd)) : '—'}</b></div>
+-          <div><small><i>${ic('bank')}</i>em reais</small><b class="num">${total && rate ? esc(brlK(totalUsd * rate)) : '—'}</b></div>
+-          <div><small><i>${ic('shield')}</i>limite ${esc(next)}.</small><b class="num">${total ? esc(compactUsd(limitFor(totalUsd).tier[1])) : '—'}</b></div>
++    <div class="lx hm hl hs st">
++      <section class="hm-hero">
++        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
++        <div class="hm-in">
++          <div class="hm-bar"><p>Estatísticas</p><button type="button" class="hm-prints" data-prints aria-label="Mandar prints">${ic('cam')}Prints<i class="due" hidden></i></button></div>
++          <div class="hl-month">${move[0]}<p>${esc(cap(mw))} ${esc(yw)}<small>${s.ls.length} ${s.ls.length === 1 ? 'live' : 'lives'}</small></p>${move[1]}</div>
++          <div class="hl-num"><small>${esc(mName)} ${isCur ? 'deve fechar com' : 'fechou com'}</small><b data-proj>${total ? esc(compact(total)) : '0'}</b>
++            <span class="lx-pct">${isCur && total ? `<i data-now>${esc(compact(s.gems))}</i>até agora, dia ${day} de ${nDays}` : pg != null && total ? `<i>${pg > 0 ? '↑ ' : pg ? '↓ ' : ''}${Math.abs(pg)}%</i>de ${esc(pName)}` : ''}</span></div>
++          ${curve ? `${curve.html}<div class="hl-read"><span><i></i>${esc(mName)}${prev?.ls.length ? `<i class="o"></i>${esc(pName)}` : ''}</span><span>arraste na curva</span></div>` : ''}
++          <div class="hm-glass">
++            <div><small>${ic('usd')}em dólares</small><b>${total ? esc(usdK(totalUsd)) : '—'}</b></div>
++            <div><small>${ic('bank')}em reais</small><b>${total && rate ? esc(brlK(totalUsd * rate)) : '—'}</b></div>
++            <div><small>${ic('shield')}limite ${esc(next)}.</small><b>${total ? esc(compactUsd(limitFor(totalUsd).tier[1])) : '—'}</b></div>
++          </div>
+         </div>
+       </section>
+-      <section class="lx-sheet">
+-        <div class="lx-block">${lives.length ? streakCard(lives) : ''}${videoTeaser(ym)}</div>
+-        <div class="lx-block st-tabs"><div class="ls-seg slider" role="group" aria-label="Assunto" style="--n:3;--i:${STABS.findIndex(([k]) => k === tab)}">${STABS.map(([k, l]) => `<button type="button" data-stab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div></div>
++      <section class="lx-sheet hm-sheet">
++        ${lead ? `<p class="hm-lead">${lead}</p>` : ''}
++        ${weeksCard(lives, ym)}
++        ${lives.length ? streakCard(lives) : ''}
++        ${videoTeaser(ym)}
++        <div class="hl-seg slider" role="group" aria-label="Assunto" style="--n:3;--i:${STABS.findIndex(([k]) => k === tab)}">${STABS.map(([k, l]) => `<button type="button" data-stab="${k}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>
+         <div data-stpane>${statsPane(tab, s, prev, rate)}</div>
+       </section>
+     </div>`
+-  view.querySelectorAll('[data-smonth]').forEach(b => b.addEventListener('click', () => {
++  pinHero()
++  const root = view.querySelector('.hs')
++  curve?.bind(root)
++  // barras: tocar numa mostra os números dela
++  root.addEventListener('click', e => {
++    const b = e.target.closest('[data-bar]')
++    if (!b) return
++    const box = b.closest('.hs-bars')
++    box.querySelectorAll('[data-bar]').forEach(x => x.setAttribute('aria-pressed', x === b))
++    box.querySelectorAll('.hs-d').forEach((x, k) => { x.hidden = k !== +b.dataset.bar })
++  })
++  ;[...view.querySelectorAll('[data-smonth]'), ...mini.querySelectorAll('[data-smonth]')].forEach(b => b.addEventListener('click', () => {
+     state.smonth = months[i + Number(b.dataset.smonth)]
+     renderStats()
+   }))
+-  const seg = view.querySelector('.ls-seg')
++  const seg = view.querySelector('.hl-seg')
+   view.querySelectorAll('[data-stab]').forEach(b => b.addEventListener('click', () => {
+     if (b.dataset.stab === state.stab) return
+     state.stab = b.dataset.stab
+@@ -1701,11 +1807,8 @@
+ function videoTeaser(ym) {
+   const vm = videoMap(), m = videoMonth(ym, vm)
+   const joined = summaryOf(ym)?.video_joined
+-  const sub = [`em ${monthWord(ym)}`, ym === today().slice(0, 7) && `hoje: ${vm[today()] ?? 0}`, joined && `${mil1(joined)} vieram deles`].filter(Boolean).join(' · ')
+-  return `<button type="button" class="cx-teaser vd-teaser" data-videos aria-label="Abrir seus vídeos">
+-    <span class="cx-ic vd-ic">${ic('cam')}</span>
+-    <span class="cx-t"><small>SEUS VÍDEOS</small><b>${m.recorded ? `${m.total} ${m.total === 1 ? 'vídeo' : 'vídeos'}` : 'Registrar vídeos'}</b><span>${esc(m.recorded ? sub : 'quantos vídeos você posta e se isso ajuda as lives')}</span></span>
+-    <span class="cx-go">${ic('chev')}</span></button>`
++  const sub = [`postados em ${monthWord(ym)}`, joined && `${mil1(joined)} pessoas vieram deles`].filter(Boolean).join(', ')
++  return `<button type="button" class="hm-card hs-vid" data-videos aria-label="Abrir seus vídeos"><span class="hm-i">${ic('cam')}</span><span><b>Seus vídeos</b><small>${esc(m.recorded ? sub : 'registre quantos você posta e veja se ajuda as lives')}</small></span><b>${m.recorded ? m.total : ''}</b>${ic('chev')}</button>`
+ }
+ 
+ const vidDayLabel = d => {
+diff -ru a/app/style.css b/app/style.css
+--- a/app/style.css	2026-12-28 17:35:15.311917200 +0000
++++ b/app/style.css	2026-12-28 17:35:15.313898915 +0000
+@@ -1138,3 +1138,61 @@
+ .ld .lx-hero { background: radial-gradient(90% 50% at 90% 0%, rgb(150 235 160 / .16), transparent 70%), radial-gradient(90% 50% at 0% 100%, rgb(52 200 178 / .14), transparent 70%), linear-gradient(172deg, #0c6a50, #084c3a 40%, #042b21 90%); }
+ @media (max-width: 350px) { .hl-month p { font-size: 15px; } .hl-month small { margin-left: 5px; font-size: 12px; } .hl-cmp { padding: 4px 12px; } .hl-cmp > div { column-gap: 9px; grid-template-columns: 28px minmax(0, 1fr) auto 46px; } .hl-cmp > div > b { font-size: 15px; } .hl-cmp span b { font-size: 13.5px; } .hl-cmp em { font-size: 13px; } .hl-bh { font-size: 13.5px; } .hl-bh small { font-size: 12.5px; } .hl-wk summary small { display: block; margin: 0; } .hl-cal button, .hl-cal i { font-size: 12.5px; } }
+ @media (prefers-reduced-motion: reduce) { .hl-wk[open] .hm-lv { animation: none; } .hl-wk summary svg, .hl-cal button { transition: none; } }
++
++/* ===================== Estatísticas no estilo do arco de luz (dez/2026) =====================
++   Curva do mês que se percorre com o dedo, semana a semana, sequência em cobre e abas. */
++.hs .hm-glass { grid-template-columns: 1fr 1fr .9fr; }
++.hs-curve { position: relative; margin: 10px -10px 0; touch-action: pan-y; -webkit-user-select: none; user-select: none; cursor: crosshair; }
++.hs-curve svg { display: block; width: 100%; height: auto; overflow: visible; stroke: none; }
++.hs-curve .g { stroke: #fff; stroke-opacity: .1; } .hs-curve .p { fill: none; stroke: #fff; stroke-opacity: .42; stroke-width: 2; stroke-linejoin: round; }
++.hs-curve .l { fill: none; stroke: url(#hsl); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 4px 10px rgb(198 245 154 / .45)); }
++.hs-curve .n { fill: none; stroke: #d6ffaa; stroke-opacity: .75; stroke-width: 2.5; stroke-dasharray: 1 7; stroke-linecap: round; }
++.hs-curve .s { opacity: 0; } .hs-curve.on .s { opacity: 1; } .hs-curve.on .e { opacity: 0; } .hs-curve .s line { stroke: #fff; stroke-opacity: .7; stroke-width: 1.5; }
++.hs-ax { position: relative; height: 18px; font-size: 12.5px; color: rgb(255 255 255 / .6); } .hs-ax span { position: absolute; transform: translateX(-50%); } .hs-ax span:first-child { transform: none; } .hs-ax span:last-child { transform: translateX(-100%); }
++.hs .hl-read { margin-top: 4px; } .hs .hl-read i { width: 16px; height: 4px; margin-bottom: 3px; border-radius: 4px; background: #c6f59a; } .hs .hl-read i.o { margin-left: 14px; background: rgb(255 255 255 / .5); }
++.hs .hm-lead + .hm-h { margin-top: 24px; }
++/* barras que respondem ao toque (semanas e dias da semana) */
++.hs-bars { padding: 16px 14px 12px; } .hs-d { padding: 0 4px; } .hs-d[hidden] { display: none; }
++.hs-d > p { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-size: 15px; font-weight: 600; } .hs-d > p small { font-size: 13.5px; font-weight: 400; color: #5b6c63; }
++.hs-d > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 4px; } .hs-d > div > b { font: 750 clamp(30px, 9vw, 36px)/1.15 var(--sfd); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
++.hs-d em { font-style: normal; font-weight: 700; color: #0b7a55; } .hs-d em.d { color: #b3303f; } .hs-d > div > span { font-size: 13.5px; color: #5b6c63; }
++.hs-d dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid rgb(15 42 32 / .08); } .hs-d dt { font-size: 13px; color: #5b6c63; } .hs-d dd { margin: 0; font: 700 17px/1.25 var(--sfd); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
++.hs-col { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 6px; height: 158px; margin-top: 16px; }
++.hs-col button { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: none; color: #5b6c63; }
++.hs-col b { font: 650 12.5px/1 var(--sfd); font-variant-numeric: tabular-nums; } .hs-col span { font-size: 12.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
++.hs-col u { flex: 1; display: flex; align-items: flex-end; width: 100%; max-width: 46px; min-height: 0; text-decoration: none; }
++.hs-col i { width: 100%; min-height: 5px; border-radius: 12px 12px 6px 6px; background: linear-gradient(180deg, #cdeec0, #b9e0b4); transition: background .2s; }
++.hs-col .hs-top i { background: linear-gradient(180deg, #f7c7a0, #eeac7b); } .hs-col [aria-pressed="true"] { color: #0f2a20; } .hs-col [aria-pressed="true"] i { background: linear-gradient(180deg, #25a77d, #0a5640); box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 10px 16px -8px rgb(10 86 64 / .7); }
++.hs-col .hs-top[aria-pressed="true"] i { background: linear-gradient(180deg, #f49a58, #c2581a); box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), 0 10px 16px -8px rgb(194 88 26 / .8); } .hs-col .hs-top :is(b, span) { color: #a94a14; }
++/* sequência */
++.hl .hs-str { margin-top: 12px; padding: 18px; } .hs-sh { display: grid; grid-template-columns: 52px 1fr; column-gap: 14px; align-items: center; } .hs-str .st-fl { width: 52px; height: 52px; border-radius: 17px; background: linear-gradient(165deg, #0c684f, #042b21); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 10px 18px -8px rgb(60 22 4 / .9); }
++.hs-str .st-flame { width: 32px; height: 32px; } .hs-sh b { display: block; font: 750 clamp(20px, 6.2vw, 24px)/1.15 var(--sfd); letter-spacing: -.03em; } .hs-sh small { font-size: 14px; color: #ffeadb; }
++.hs-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 16px; } .hs-days span { text-align: center; font-size: 12px; font-weight: 600; color: #ffeadb; }
++.hs-days i { display: block; height: 26px; margin-bottom: 5px; border-radius: 7px; background: rgb(61 24 4 / .4); } .hs-days .on i { background: linear-gradient(180deg, #fff0e2, #ffc79c); box-shadow: inset 0 1px 0 #fff; } .hs-days .now i { box-shadow: 0 0 0 2px #fff; } .hs-days .now { color: #fff; }
++/* vídeos */
++.hs-vid { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 18px; align-items: center; column-gap: 12px; width: 100%; margin-top: 12px; padding: 16px; text-align: left; } .hs-vid span b { display: block; font-size: 16px; font-weight: 700; } .hs-vid small { font-size: 13.5px; line-height: 1.35; color: #5b6c63; } .hs-vid > b { font: 750 25px/1 var(--sfd); letter-spacing: -.03em; color: #0b5c45; } .hs-vid > svg { width: 18px; height: 18px; color: #5b6c63; } .hs-vid.reveal.in:active, .hs-vid:active { transform: scale(.98); transition: transform .15s ease !important; }
++.hs .hl-seg { margin-top: 28px; } .hs .hs-b:first-child > .hm-h { margin-top: 18px; }
++/* conteúdo das abas */
++.hs .hl-cmp > div { padding: 9px 0; } .hs .hl-cmp span b { line-height: 1.25; } .hs .hl-cmp small { display: block; margin-top: 2px; line-height: 1.3; }
++.hm-mini > div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.hs .ld-note { margin: 12px 4px 0; font-size: 14px; color: #5b6c63; } .hs .hm-card .ld-note { margin: 14px 0 2px; } .hs .ld-note svg { color: #168f6b; }
++.hs :is(.st-aud, .st-ret, .hs-dur) { padding: 16px; } .hs .st-aud { padding: 4px 16px 0; overflow: hidden; }
++.hs .st-ah { margin: 18px 0 10px; } .hs .st-ah h4 { margin: 0; font-size: 15.5px; font-weight: 700; } .hs .st-ah > span { font-size: 13.5px; color: #5b6c63; }
++.hs .st-g { height: 40px; gap: 3px; border-radius: 14px; } .hs .st-g i { font-size: 15px; background: linear-gradient(180deg, #168f6b, #0a5640); } .hs .st-g i + i { color: #0a4d39; background: linear-gradient(180deg, #d8ffb2, #b6ec83); } .hs .st-lg .f { background: #0e6b4f; } .hs .st-lg .m { background: #b6ec83; }
++.hs .st-gc { font-size: 13.5px; color: #5b6c63; } .hs .cx-yr { grid-template-columns: 88px 1fr 62px; padding: 8px 0; } .hs .cx-yr span { font-weight: 600; } .hs .cx-yr small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: #5b6c63; } .hs .cx-yr b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
++.hs .cx-yr > i { height: 12px; } .hs .cx-yr > i i { background: linear-gradient(90deg, #8fd3a4, #b9e79c); } .hs .cx-yr:is(.cx-cur, .cx-top) > i i { background: linear-gradient(90deg, #0f7a5a, #41b98a); } .hs .cx-yr.cx-best > i i { background: linear-gradient(90deg, #c2581a, #f49a58); } .hs .cx-yr.cx-best :is(small, b) { color: #a94a14; }
++.hs .st-c { min-height: 42px; padding: 0; font-size: 15px; } .hs .st-c em { font-size: 13px; } .hs .st-foot { margin-top: 12px; padding: 12px 16px; font-size: 13.5px; line-height: 1.4; color: #4a5c53; } .hs .st-foot svg { flex: none; width: 18px; height: 18px; color: #168f6b; }
++.hs .st-rh small { font-size: 14px; letter-spacing: 0; color: #5b6c63; } .hs .st-rh b { font-size: 34px; letter-spacing: -.04em; } .hs .st-rh em { font-size: 14px; padding: 0; background: none; } .hs .st-kv { font-size: 14.5px; } .hs .st-kv small { font-size: 13px; }
++.hs .st-rk { padding: 4px 16px; } .hs .rk { min-height: 62px; padding: 8px 0; column-gap: 12px; } .hs .rk .pos { width: 32px; height: 32px; font-size: 14px; font-weight: 700; color: #0b5c45; background: #e6f5da; } .hs .rk .pos.g { color: #fff; background: linear-gradient(160deg, #f49a58, #cd5f1d); } .hs .rk .t b { font-size: 15px; } .hs .rk .t > span { font-size: 13px; color: #5b6c63; } .hs .rk > b { font: 700 18px/1.2 var(--sfd); font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
++.hs .st-stale { margin-top: 0; padding: 16px; border: 0; border-radius: 24px; font-size: 14.5px; line-height: 1.45; color: #3f544a; background: linear-gradient(180deg, #fff, #fbfdf8); box-shadow: 0 0 0 1px rgb(15 42 32 / .05), 0 18px 30px -22px rgb(15 42 32 / .45); } .hs .st-stale > svg { color: #168f6b; } .hs .st-cta { height: 44px; margin-top: 8px; padding: 0 18px; border-radius: 15px; font-size: 14.5px; } .hs .hm-card + .st-stale { margin-top: 12px; }
++.hs .st-empty { font-size: 14.5px; color: #5b6c63; }
++.vd .lx-hero { background: radial-gradient(90% 50% at 90% 0%, rgb(150 235 160 / .16), transparent 70%), radial-gradient(90% 50% at 0% 100%, rgb(52 200 178 / .14), transparent 70%), linear-gradient(172deg, #0c6a50, #084c3a 40%, #042b21 90%); }
++@media (max-width: 350px) { .hm-mini span { font-size: 13px; } .hm-h { gap: 10px; } .hm-h h3 { font-size: 16.5px; } .hs-col { gap: 4px; } .hs-col :is(b, span) { font-size: 11px; } .hs-days { gap: 3px; } .hs .hm-glass b { font-size: 16px; } .hs .cx-yr { grid-template-columns: 78px 1fr 58px; gap: 9px; } .hs .hl-seg button { font-size: 13px; } }
++@media (prefers-reduced-motion: no-preference) {
++  .hs-curve .l { stroke-dasharray: 1; animation: hsdraw 1.5s cubic-bezier(.3, .7, .2, 1) both; } .hs-curve :is(.a, .n, .e, .p) { animation: hsin .7s ease 1s both; } .hs-curve .p { animation-delay: .1s; }
++  @keyframes hsdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes hsin { from { opacity: 0; } }
++  .hs-curve.on :is(.l, .a, .n, .p, .e) { animation: none; } .hs-curve.on .l { stroke-dasharray: none; }
++  .hs .reveal.in .hs-col i { transform-origin: bottom; animation: lsgrow .8s cubic-bezier(.23, 1, .32, 1) both; animation-delay: calc(var(--i) * 60ms + .1s); } .hs .hs-bars.reveal.in .hs-col i { transform-origin: bottom; animation: lsgrow .8s cubic-bezier(.23, 1, .32, 1) both; animation-delay: calc(var(--i) * 60ms + .1s); }
++  .hs .hs-str.reveal.in .hs-days i { animation: dpop .5s cubic-bezier(.34, 1.56, .64, 1) both; animation-delay: calc(var(--i) * 35ms + .1s); }
++  .hs .hl-cmp.reveal.in > div { animation: fadeup .5s cubic-bezier(.23, 1, .32, 1) both; animation-delay: calc(var(--r, 0) * 70ms + .1s); }
++}

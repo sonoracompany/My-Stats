@@ -119,5 +119,7 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico"). O Início está
   pronto (prévia em `design/v3.html`). **Lives aprovada e
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
-  Depois: Estatísticas, Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Estatísticas em prévia** (`design/v5.html`; código pronto em `design/estatisticas.patch`, **ainda não aprovado nem aplicado**: curva do mês que se
+  percorre com o dedo, semana a semana, sequência em cobre, abas; ao aprovar, `git apply`, tirar os estilos `st-*`/`cx-teaser` sem uso, testar, publicar e apagar o patch).
+  Depois: Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
