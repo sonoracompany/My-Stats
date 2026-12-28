@@ -1857,7 +1857,9 @@ const daysSoFar = ym => (ym === today().slice(0, 7) ? new Date().getDate() : new
 function videoMonth(ym, vm = videoMap()) {
   const days = Object.entries(vm).filter(([d]) => d.startsWith(ym))
   const total = days.reduce((a, [, v]) => a + v, 0)
-  const n = daysSoFar(ym)
+  // só contam os dias desde o primeiro registro: antes disso não dá para saber se teve vídeo
+  const first = Object.keys(vm).sort()[0] || ''
+  const n = first.slice(0, 7) > ym ? 0 : daysSoFar(ym) - (first.startsWith(ym) ? +first.slice(8) - 1 : 0)
   return { total, withVideo: days.filter(([, v]) => v > 0).length, n, perDay: n ? total / n : 0, recorded: days.length }
 }
 
@@ -1875,146 +1877,196 @@ const vidDayLabel = d => {
   return `${name}, ${d.slice(8)}/${d.slice(5, 7)}`
 }
 
-function renderVideos(animate) {
+// os 7 dias da janela (0 = até hoje): cada vídeo é uma telinha empilhada no dia; tocar no dia escolhe onde gravar
+function videoDays(vm, liveDays, fresh) {
+  const t = today(), days = Array.from({ length: 7 }, (_, k) => addDays(t, k - 6 - 7 * state.vpage))
+  const mx = Math.max(...days.map(d => vm[d] || 0), 1), h = Math.min(30, (98 - 3 * (mx - 1)) / mx)
+  return days.map((d, i) => {
+    const v = vm[d]
+    const tiles = !v ? `<i class="${v === 0 ? 'z' : 'no'}" style="--d:${i};--k:0"></i>`
+      : mx > 14 ? `<i class="${d === fresh ? 'new' : ''}" style="--h:${(v / mx * 98).toFixed(1)}px;--d:${i};--k:0"></i>`
+        : Array.from({ length: v }, (_, k) => `<i class="${h >= 20 ? 'pl' : ''} ${d === fresh ? 'new' : ''}" style="--h:${h.toFixed(1)}px;--d:${i};--k:${k}"></i>`).join('')
+    return `<button type="button" class="hv-d" data-day="${d}" aria-pressed="${d === state.vdate}" aria-label="${esc(vidDayLabel(d))}: ${v ? `${v} ${v === 1 ? 'vídeo' : 'vídeos'}` : 'nenhum vídeo'}${liveDays.has(d) ? ', teve live' : ''}"><b>${v || ''}</b><span>${tiles}</span><small>${d === t ? 'hoje' : esc(weekday(d))}</small><em>${+d.slice(8)}${liveDays.has(d) ? '<u></u>' : ''}</em></button>`
+  }).join('')
+}
+
+function renderVideos(animate, fresh) {
   const view = document.getElementById('view')
   const { lives } = state.data
-  const vm = videoMap()
-  const t = today()
-  const ym = state.smonth || t.slice(0, 7)
-  const mName = monthWord(ym)
+  const vm = videoMap(), t = today()
+  const ym = state.smonth || t.slice(0, 7), mName = monthWord(ym)
   const m = videoMonth(ym, vm), p = videoMonth(prevYm(ym), vm)
   const dp = m.perDay && p.perDay ? Math.round((m.perDay - p.perDay) / p.perDay * 100) : null
   if (!state.vdate || state.vdate > t) state.vdate = t
   state.vqty ??= 0
+  const between = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / 864e5)
+  state.vpage = Math.floor(between(state.vdate, t) / 7)
   const firstDay = Object.keys(vm).sort()[0]
-  const joinedM = summaryOf(ym)?.video_joined
-
-  // últimos 14 dias (até hoje): vídeos por dia e se teve live
   const liveDays = new Set(lives.map(l => l.date))
-  const last = Array.from({ length: 14 }, (_, k) => addDays(t, k - 13))
-  const top = Math.max(...last.map(d => vm[d] || 0), 1)
-  const strip = `<div class="nx-card vd-strip">
-      <div class="vd-sh"><div><b>${m.total} ${m.total === 1 ? 'vídeo' : 'vídeos'}</b><small>em ${esc(mName)} · ${esc(dec(m.perDay, 1))} por dia · ${m.withVideo} de ${m.n} dias com vídeo</small></div>${dp != null ? `<em class="${dp >= 0 ? 'u' : 'd'}">${dp >= 0 ? '↑' : '↓'} ${Math.abs(dp)}% por dia vs ${esc(monthWord(prevYm(ym)).slice(0, 3))}.</em>` : ''}</div>
-      <div class="vd-bars">${last.map((d, i) => { const v = vm[d]; return `<div class="${d === t ? 'now' : ''}" style="--i:${i}"><b>${v || ''}</b><i class="${v ? '' : 'z'}" style="height:${v ? (v / top * 100).toFixed(0) : 4}%"></i><u class="${liveDays.has(d) ? 'on' : ''}"></u><span>${new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'narrow' }).toUpperCase()}</span></div>` }).join('')}</div>
-      <div class="vd-leg"><span><i></i>vídeos no dia</span><span><u></u>teve live</span></div></div>`
+  const vids = n => `${n} ${n === 1 ? 'vídeo' : 'vídeos'}`
+
+  // dias seguidos postando (se hoje ainda não teve vídeo, conta até ontem)
+  let run = 0
+  for (let d = vm[t] ? t : addDays(t, -1); vm[d]; d = addDays(d, -1)) run++
+
+  // vídeo ajuda a live? lives de dias com vídeo (no dia ou na véspera) × sem vídeo, desde o primeiro registro
+  const tracked = firstDay ? lives.filter(l => l.date >= firstDay && Number(l.diamonds) > 0) : []
+  const withV = tracked.filter(l => (vm[l.date] || 0) + (vm[addDays(l.date, -1)] || 0) > 0)
+  const without = tracked.filter(l => !withV.includes(l))
+  let vsHtml, help = null
+  if (withV.length >= 3 && without.length >= 3) {
+    const a = avgOf(withV, 'diamonds'), b = avgOf(without, 'diamonds'), mx = Math.max(a, b)
+    help = Math.round((a - b) / b * 100)
+    const bar = (label, v, on) => `<div class="hy-r ${on ? 'on' : ''}"><div><span>${label}</span><b>${esc(mil1(v))}</b></div><u><i style="width:${(v / mx * 100).toFixed(1)}%"></i></u></div>`
+    const more = [['user', 'Espectadores', 'unique_viewers', ''], ['heart', 'Seguidores novos', 'new_followers', '+']]
+      .map(([icon, label, k, plus]) => { const x = avgOf(withV, k), y = avgOf(without, k); return x && y ? hsRow(icon, label, `sem vídeo: ${plus}${mil1(Math.round(y))}`, `${plus}${mil1(Math.round(x))}`, hsPct(x, y)) : '' }).join('')
+    vsHtml = `<div class="hm-card hv-vs"><p class="hv-q">${Math.abs(help) >= 5 ? `${Math.abs(help)}% ${help > 0 ? 'mais' : 'menos'} diamantes<small>por live, nos dias com vídeo</small>` : 'Quase igual<small>diamantes por live com e sem vídeo; diferença abaixo de 5% não diz muito</small>'}</p>
+      ${bar(`com vídeo, ${withV.length} lives`, a, true)}${bar(`sem vídeo, ${without.length} lives`, b)}${more ? `<div class="hl-cmp">${more}</div>` : '<div style="height:12px"></div>'}</div>
+      <p class="hv-n">Conta como "com vídeo" a live do mesmo dia ou do dia seguinte à postagem.</p>`
+  } else vsHtml = `<p class="st-empty">Grave os vídeos de mais alguns dias para comparar. Precisa de pelo menos 3 lives com vídeo e 3 sem${tracked.length ? `: até agora são ${withV.length} com e ${without.length} sem` : ''}.</p>`
 
   // vindos dos vídeos, comparando por dia (o começo do mês não vira "queda")
   const jm = lastSummaryMonth(ym, a => a?.video_joined)
   let joinedHtml = ''
   if (jm) {
-    const a = summaryOf(jm), b = summaryOf(prevYm(jm)) || {}
-    const per = s => s?.video_joined ? s.video_joined / (s.period ? +s.period[1].slice(8) : daysSoFar(jm)) : null
-    const perA = per(a), perB = b.video_joined ? b.video_joined / (b.period ? +b.period[1].slice(8) : new Date(+prevYm(jm).slice(0, 4), +prevYm(jm).slice(5), 0).getDate()) : null
-    const share = a.unique_viewers ? a.video_joined / a.unique_viewers * 100 : null
-    joinedHtml = `<div class="lx-block">${stH('VINDOS DOS VÍDEOS', a.period ? `ATÉ ${esc(shortDate(`${a.period[1]}T12:00`))}` : '')}
-      <div class="nx-card st-vid"><span class="si c">${ic('user')}</span><div><b>${esc(int(a.video_joined))} pessoas</b><small>entraram na live depois de ver um vídeo seu${share != null ? ` · ${esc(dec(share, 1))}% do público do mês` : ''}</small></div></div>
-      <div class="nx-card vd-pd">${stRow('cal', `Por dia em ${monthWord(jm)}`, a.period ? `até dia ${+a.period[1].slice(8)}` : '', int(Math.round(perA)), stPill(perA, perB))}${perB ? stRow('cal', `Por dia em ${monthWord(prevYm(jm))}`, 'mês inteiro', int(Math.round(perB))) : ''}</div>
-      ${jm !== ym ? staleNote(jm, ym) : stNote('clock', 'A comparação é <b>por dia</b>: assim o começo do mês não parece uma queda.')}</div>`
+    const a = summaryOf(jm), b = summaryOf(prevYm(jm)) || {}, pm = prevYm(jm)
+    const perA = a.video_joined / (a.period ? +a.period[1].slice(8) : daysSoFar(jm)), perB = b.video_joined ? b.video_joined / (b.period ? +b.period[1].slice(8) : daysSoFar(pm)) : null
+    const share = a.unique_viewers ? a.video_joined / a.unique_viewers * 100 : null, dj = perB ? Math.round((perA - perB) / perB * 100) : 0
+    joinedHtml = `<div class="hm-car hv-car"><span class="hl-bh"><span class="hm-i">${ic('user')}</span>Vieram dos seus vídeos<small>${a.period ? `até ${esc(shortDate(`${a.period[1]}T12:00`))}` : esc(monthWord(jm))}</small></span>
+      <b class="hm-v">${esc(int(a.video_joined))}</b><p>pessoas entraram na live depois de ver um vídeo seu${share != null ? `, ${esc(dec(share, 1))}% do público do mês` : ''}</p>
+      <dl><div><dt>por dia em ${esc(monthWord(jm))}</dt><dd>${esc(int(Math.round(perA)))}${dj ? `<em>${dj > 0 ? '↑' : '↓'} ${Math.abs(dj)}%</em>` : ''}</dd></div>${perB ? `<div><dt>por dia em ${esc(monthWord(pm))}</dt><dd>${esc(int(Math.round(perB)))}</dd></div>` : ''}</dl></div>
+      ${jm !== ym ? `<div class="hs-b">${staleNote(jm, ym)}</div>` : ''}`
   }
-
-  // a quantidade influencia? lives de dias com vídeo (no dia ou na véspera) × sem vídeo, desde o primeiro registro
-  let vsHtml
-  const tracked = firstDay ? lives.filter(l => l.date >= firstDay && Number(l.diamonds) > 0) : []
-  const withV = tracked.filter(l => (vm[l.date] || 0) + (vm[addDays(l.date, -1)] || 0) > 0)
-  const without = tracked.filter(l => !withV.includes(l))
-  if (withV.length >= 3 && without.length >= 3) {
-    const rows = [['gem', 'Diamantes por live', 'diamonds', mil1], ['user', 'Espectadores por live', 'unique_viewers', v => int(Math.round(v))], ['heart', 'Novos seguidores por live', 'new_followers', v => '+' + int(Math.round(v))]]
-      .map(([icon, label, k, fmt]) => { const a = avgOf(withV, k), b = avgOf(without, k); return a && b ? [icon, label, a, b, fmt] : null }).filter(Boolean)
-    vsHtml = `<div class="nx-card">${rows.map(([icon, label, a, b, fmt]) => { const d = Math.round((a - b) / b * 100), mx = Math.max(a, b), up = d >= 0
-      return `<div class="ls-cr"><div class="ls-crh"><span class="si g">${ic(icon)}</span><span class="ls-crl">${esc(label)}<small>sem vídeo: ${esc(fmt(b))}</small></span><b>${esc(fmt(a))}</b><em class="${up ? 'u' : 'd'}">${up ? '↑' : '↓'} ${Math.abs(d)}%</em></div><div class="ls-cb"><u style="width:${(b / mx * 100).toFixed(0)}%"></u><i class="${up ? '' : 'd'}" style="width:${(a / mx * 100).toFixed(0)}%"></i></div></div>` }).join('')}</div>
-      <div class="nb-leg"><span><u></u>dias sem vídeo</span><span><i></i>dias com vídeo</span></div>
-      ${stNote('cam', `"Dia com vídeo" = você postou no dia da live ou na véspera. ${withV.length} lives com vídeo × ${without.length} sem.`)}`
-  } else vsHtml = `<p class="st-empty">Grave os vídeos de mais alguns dias para comparar. Precisa de pelo menos 3 lives com vídeo e 3 sem (no dia ou na véspera)${tracked.length ? `: até agora ${withV.length} com e ${without.length} sem` : ''}.</p>`
 
   // vídeos × diamantes por semana (segunda a domingo), desde o primeiro registro
   let wkHtml = ''
   if (firstDay) {
     const weeks = []
-    for (let w = weekStartOf(new Date()), k = 0; k < 8 && w >= weekStartOf(new Date(`${firstDay}T12:00`)); k++, w = addDays(w, -7)) {
-      const days = Array.from({ length: 7 }, (_, i) => addDays(w, i))
-      const ls = lives.filter(l => days.includes(l.date) && Number(l.diamonds) > 0)
-      weeks.unshift({ w, v: days.reduce((a, d) => a + (vm[d] || 0), 0), g: ls.length ? sumOf(ls, 'diamonds') / ls.length : 0 })
+    for (let w = weekStartOf(new Date()), k = 0; k < 6 && w >= weekStartOf(new Date(`${firstDay}T12:00`)); k++, w = addDays(w, -7)) {
+      const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)), ls = lives.filter(l => days.includes(l.date) && Number(l.diamonds) > 0)
+      weeks.unshift({ w, end: days[6], v: days.reduce((a, d) => a + (vm[d] || 0), 0), n: ls.length, past: days.filter(d => d <= t && d >= firstDay).length, g: ls.length ? sumOf(ls, 'diamonds') / ls.length : 0 })
     }
     const ok = weeks.filter(x => x.g)
     if (ok.length >= 3) {
-      const W = 300, H = 120, bw = W / weeks.length, vtop = Math.max(...weeks.map(x => x.v), 1)
-      const gmin = Math.min(...ok.map(x => x.g)) * 0.9, gmax = Math.max(...ok.map(x => x.g)) * 1.03
-      const y = g => H - (g - gmin) / (gmax - gmin || 1) * H
-      const pts = weeks.map((x, k) => (x.g ? `${(k * bw + bw / 2).toFixed(1)},${y(x.g).toFixed(1)}` : null)).filter(Boolean).join(' ')
-      const med = [...ok].map(x => x.v).sort((a, b) => a - b)[Math.floor(ok.length / 2)]
-      const hi = ok.filter(x => x.v >= med), lo = ok.filter(x => x.v < med)
-      const avgG = xs => xs.reduce((a, x) => a + x.g, 0) / xs.length
-      const diff = hi.length && lo.length ? Math.round((avgG(hi) - avgG(lo)) / avgG(lo) * 100) : null
-      wkHtml = `<div class="lx-block">${stH('VÍDEOS × DIAMANTES', `${weeks.length} SEMANAS`)}<div class="nx-card st-chart vd-wk">
-        <div class="vd-wkc"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${weeks.map((x, k) => `<rect x="${(k * bw + bw * 0.2).toFixed(1)}" y="${(H - x.v / vtop * H).toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${(x.v / vtop * H).toFixed(1)}" rx="4" style="--i:${k}"/>`).join('')}<polyline points="${pts}"/></svg>
-          ${weeks.map((x, k) => (x.g ? `<span class="vd-dot" style="left:${((k + 0.5) / weeks.length * 100).toFixed(2)}%;top:${(y(x.g) / H * 100).toFixed(1)}%;--k:${k}"></span>` : '')).join('')}</div>
-        <div class="vd-ax">${weeks.map(x => `<span><b>${x.v}</b>${+x.w.slice(8)}/${+x.w.slice(5, 7)}</span>`).join('')}</div>
-        <div class="vd-leg"><span><i></i>vídeos na semana</span><span><em></em>diamantes por live</span></div>
-        ${diff != null ? stNote('trophy', `Nas semanas com <b>${med} ou mais vídeos</b>, suas lives renderam <b>${Math.abs(diff)}% ${diff >= 0 ? 'mais' : 'menos'}</b> (${esc(mil1(avgG(hi)))} × ${esc(mil1(avgG(lo)))} por live).`) : ''}</div></div>`
+      const H = 124, top = Math.max(...weeks.map(x => x.v), 1), lo = Math.min(...ok.map(x => x.g)) * .9, hi = Math.max(...ok.map(x => x.g)) * 1.04
+      const y = g => (hi > lo ? H - (g - lo) / (hi - lo) * H : H / 2), sel = weeks.findLastIndex(x => x.g)
+      const name = x => `${+x.w.slice(8)}${x.w.slice(5, 7) === x.end.slice(5, 7) ? '' : ` de ${monShort(new Date(`${x.w}T12:00`))}`} a ${+x.end.slice(8)} de ${monShort(new Date(`${x.end}T12:00`))}`
+      const med = ok.map(x => x.v).sort((a, b) => a - b)[Math.floor(ok.length / 2)], many = ok.filter(x => x.v >= med), few = ok.filter(x => x.v < med), avg = xs => sumOf(xs, 'g') / xs.length
+      const diff = many.length && few.length ? Math.round((avg(many) - avg(few)) / avg(few) * 100) : null
+      wkHtml = `<div class="hs-b">${hsH('Vídeos e diamantes', 'por semana')}<div class="hm-card hv-wk">
+        ${weeks.map((x, k) => `<div class="hs-d" ${k === sel ? '' : 'hidden'}><p>${esc(name(x))}<small>${x.w === weekStartOf(new Date()) ? 'em andamento' : ''}</small></p><div><b>${vids(x.v)}</b></div><dl><div><dt>por dia</dt><dd>${esc(dec(x.past ? x.v / x.past : 0, 1))}</dd></div><div><dt>lives</dt><dd>${x.n}</dd></div><div><dt>diamantes por live</dt><dd>${x.g ? esc(mil1(x.g)) : '—'}</dd></div></dl></div>`).join('')}
+        <div class="hv-c"><svg viewBox="0 0 ${weeks.length * 100} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline pathLength="1" points="${weeks.map((x, k) => (x.g ? `${k * 100 + 50},${y(x.g).toFixed(1)}` : '')).filter(Boolean).join(' ')}"/></svg>
+          <div class="hv-cb" style="--n:${weeks.length}">${weeks.map((x, k) => `<button type="button" data-bar="${k}" style="--i:${k}" aria-pressed="${k === sel}" aria-label="${esc(name(x))}: ${vids(x.v)}"><b>${x.v}</b><u><i style="height:${(x.v / top * 100).toFixed(1)}%"></i></u><span>${+x.w.slice(8)}/${+x.w.slice(5, 7)}</span>${x.g ? `<s style="top:${(22 + y(x.g)).toFixed(1)}px"></s>` : ''}</button>`).join('')}</div></div>
+        <div class="hv-lg"><span><i></i>vídeos</span><span><u></u>diamantes por live</span></div></div>
+        ${diff != null ? `<p class="hv-n">Nas semanas com ${med} vídeos ou mais, as lives renderam <b>${Math.abs(diff) >= 5 ? `${Math.abs(diff)}% ${diff > 0 ? 'mais' : 'menos'}` : 'quase igual'}</b>. É uma tendência, não uma prova: outras coisas também mudam de uma semana para outra.</p>` : ''}</div>`
     }
   }
 
   // mês a mês: vídeos gravados e pessoas vindas dos vídeos
   const months = [...new Set(Object.keys(vm).map(d => d.slice(0, 7)))].sort().reverse()
-  const monthsHtml = months.length ? `<div class="lx-block">${stH('MÊS A MÊS')}<div class="nx-card">${months.map(mm => { const x = videoMonth(mm, vm), j = summaryOf(mm)?.video_joined
-    return stRow('cal', cap(monthWord(mm)) + (mm.slice(0, 4) !== t.slice(0, 4) ? ` de ${mm.slice(0, 4)}` : ''), [j && `${mil1(j)} pessoas vieram dos vídeos`, mm === t.slice(0, 7) && 'em andamento'].filter(Boolean).join(' · '), `${x.total} ${x.total === 1 ? 'vídeo' : 'vídeos'}`, '', mm === t.slice(0, 7) ? 'c' : 'g') }).join('')}</div>
-    ${stNote('cam', 'Os números ficam mais confiáveis depois de umas <b>4 semanas</b> registrando. É uma tendência, não uma prova: outras coisas também mudam de uma semana pra outra.')}</div>` : ''
+  const monthsHtml = months.length ? `<div class="hs-b">${hsH('Mês a mês')}<div class="hm-card hl-cmp solo">${months.map(mm => { const x = videoMonth(mm, vm), j = summaryOf(mm)?.video_joined
+    return hsRow('cal', cap(monthWord(mm)) + (mm.slice(0, 4) !== t.slice(0, 4) ? ` de ${mm.slice(0, 4)}` : ''), j ? `trouxe ${mil1(j)} pessoas` : `${dec(x.perDay, 1)} por dia`, vids(x.total)) }).join('')}</div></div>` : ''
 
-  const saved = vm[state.vdate]
+  const often = m.perDay >= .95 ? `${dec(m.perDay, 1).replace(',0', '')} ${m.perDay >= 1.95 ? 'vídeos' : 'vídeo'} por dia` : m.perDay > .65 ? 'quase todo dia' : `1 vídeo a cada ${int(Math.round(1 / m.perDay))} dias`
+  const lead = [m.total ? `Você posta <em>${esc(often)}</em>${ym === t.slice(0, 7) ? '' : ` em ${esc(mName)}`}.` : 'Toque num dia ali em cima e grave quantos vídeos você postou.',
+    help == null ? '' : `Nos dias com vídeo, suas lives rendem <b>${Math.abs(help) >= 5 ? `${Math.abs(help)}% ${help > 0 ? 'mais' : 'menos'}` : 'quase igual'}</b>.`].filter(Boolean).join(' ')
   view.innerHTML = `
-    <div class="lx ls vd">
-      <section class="lx-hero vd-hero">
-        <div class="lx-bar"><button type="button" class="lx-prints" data-back>${ic('back')}Estatísticas</button><span>${esc(mName.toUpperCase())} ${ym.slice(0, 4)}</span></div>
-        <p class="lx-hi">Seus <b>vídeos</b></p>
-        <div class="ls-big"><small>VÍDEOS POSTADOS EM ${esc(mName.toUpperCase())}</small><b data-count>${m.total}</b>${dp != null ? `<span class="ls-pill"><i>${dp >= 0 ? '↑' : '↓'} ${Math.abs(dp)}% por dia</i>vs ${esc(monthWord(prevYm(ym)))}</span>` : ''}</div>
-        <div class="vd-rec">
-          <div class="vd-rh"><small>REGISTRAR VÍDEOS</small><label class="vd-date">${ic('cal')}<span data-vdl>${esc(vidDayLabel(state.vdate))}</span>${ic('chev')}<input type="date" data-vdate value="${state.vdate}" max="${t}" aria-label="Dia da postagem"></label></div>
-          <div class="vd-rr"><div class="vd-step dk"><button type="button" data-vc="-1" aria-label="Tirar um vídeo">−</button><b data-vcount>${state.vqty}</b><button type="button" data-vc="1" aria-label="Somar um vídeo">+</button></div><button type="button" class="vd-save" data-vsave ${state.vqty ? '' : 'disabled'}>Gravar</button></div>
-          <p class="vd-was" data-vwas>${saved == null ? 'Nada gravado nesse dia ainda.' : `Já gravado nesse dia: <b>${saved} ${saved === 1 ? 'vídeo' : 'vídeos'}</b> · gravar de novo substitui.`}</p>
-        </div>
-        <div class="lx-glass">
-          <div><small><i>${ic('cal')}</i>com vídeo</small><b class="num">${m.withVideo} de ${m.n}</b></div>
-          <div><small><i>${ic('stats')}</i>por dia</small><b class="num">${esc(dec(m.perDay, 1))}</b></div>
-          <div><small><i>${ic('user')}</i>vieram deles</small><b class="num">${joinedM ? esc(mil1(joinedM)) : '—'}</b></div>
+    <div class="lx hm hl hs hw hv">
+      <section class="hm-hero">
+        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hm-in">
+          <div class="hm-bar"><p>Seus vídeos</p><button type="button" class="hm-prints" data-back aria-label="Voltar para Estatísticas">${ic('back')}Voltar</button></div>
+          <div class="hl-num"><small>vídeos em ${esc(mName)}</small><b data-vtotal>${m.total}</b><span class="lx-pct">${dp ? `<i>${dp > 0 ? '↑' : '↓'} ${Math.abs(dp)}%</i>por dia sobre ${esc(monthWord(prevYm(ym)))}` : m.recorded ? `<i>${m.withVideo} de ${m.n}</i>dias com vídeo` : 'nada gravado ainda'}</span></div>
+          <div class="hv-nav"><button type="button" data-vpage="1" aria-label="7 dias antes">${ic('back')}</button><label>${ic('cal')}<span data-vrange></span><input type="date" data-vdate value="${state.vdate}" max="${t}" aria-label="Escolher outro dia"></label><button type="button" data-vpage="-1" aria-label="7 dias depois">${ic('chev')}</button></div>
+          <div class="hv-days ${animate ? 'in' : ''}"></div>
+          <p class="hv-leg"><u></u>teve live no dia</p>
+          <div class="hv-rec">
+            <div class="hv-rh"><div><b data-vdl></b><small data-vwas></small></div><button type="button" data-vclear>Apagar</button></div>
+            <div class="hv-rr"><div class="hv-step"><button type="button" data-vc="-1" aria-label="Tirar um vídeo">−</button><b data-vcount aria-live="polite">${state.vqty}</b><button type="button" data-vc="1" aria-label="Somar um vídeo">+</button></div><button type="button" class="hw-cta" data-vsave ${state.vqty ? '' : 'disabled'}>Gravar</button></div>
+          </div>
         </div>
       </section>
-      <section class="lx-sheet">
-        <div class="lx-block">${stH('ÚLTIMOS 14 DIAS')}${strip}</div>
+      <section class="lx-sheet hm-sheet">
+        <p class="hm-lead">${lead}</p>
+        ${m.recorded ? `<div class="hm-card hv-kv"><dl class="hw-kv"><div><dt>dias com vídeo</dt><dd>${m.withVideo} de ${m.n}</dd></div><div><dt>por dia</dt><dd>${esc(dec(m.perDay, 1))}</dd></div><div><dt>dias seguidos</dt><dd>${run}</dd></div></dl></div>` : ''}
         ${joinedHtml}
-        <div class="lx-block">${stH('A QUANTIDADE INFLUENCIA?', firstDay ? `DESDE ${esc(shortDate(`${firstDay}T12:00`))}` : '')}${vsHtml}</div>
+        <div class="hs-b">${hsH('Vídeo ajuda a live?', firstDay ? `desde ${shortDate(`${firstDay}T12:00`)}` : '')}${vsHtml}</div>
         ${wkHtml}${monthsHtml}
       </section>
     </div>`
 
-  view.querySelector('[data-back]').addEventListener('click', () => go('stats'))
-  view.querySelectorAll('[data-open-prints]').forEach(b => b.addEventListener('click', openPrints))
-  const count = view.querySelector('[data-vcount]'), save = view.querySelector('[data-vsave]'), was = view.querySelector('[data-vwas]')
+  const root = view.querySelector('.hv'), q = s => root.querySelector(s), box = q('.hv-days')
+  const pick = () => {   // o dia escolhido: rótulo, o que já tem gravado e o botão Apagar
+    const v = videoMap()[state.vdate]
+    q('[data-vdl]').textContent = vidDayLabel(state.vdate)
+    q('[data-vwas]').textContent = v ? `já tem ${vids(v)}, gravar substitui` : 'nenhum vídeo gravado'
+    q('[data-vclear]').hidden = !v
+    box.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', b.dataset.day === state.vdate))
+    q('[data-vdate]').value = state.vdate
+  }
+  const drawDays = () => {
+    box.innerHTML = videoDays(videoMap(), liveDays, fresh)
+    const a = addDays(t, -6 - 7 * state.vpage), b = addDays(t, -7 * state.vpage)
+    q('[data-vrange]').textContent = state.vpage ? `${shortDate(`${a}T12:00`)} a ${shortDate(`${b}T12:00`)}` : 'Últimos 7 dias'
+    q('[data-vpage="-1"]').disabled = !state.vpage
+    pick()
+  }
+  drawDays()
+  pinHero()
+  box.addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) { state.vdate = b.dataset.day; pick() } })
+  root.querySelectorAll('[data-vpage]').forEach(b => b.addEventListener('click', () => {
+    const step = +b.dataset.vpage
+    fresh = null; box.classList.remove('in')
+    state.vpage = Math.max(0, state.vpage + step); state.vdate = [addDays(state.vdate, -7 * step), t].sort()[0]
+    drawDays()
+  }))
+  q('[data-vdate]').addEventListener('change', e => {
+    if (!e.target.value) return
+    fresh = null; box.classList.remove('in')
+    state.vdate = e.target.value > t ? t : e.target.value
+    state.vpage = Math.floor(between(state.vdate, t) / 7)
+    drawDays()
+  })
+  root.querySelector('.hv-wk')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-bar]'), w = e.currentTarget
+    if (!b) return
+    w.querySelectorAll('[data-bar]').forEach(x => x.setAttribute('aria-pressed', x === b))
+    w.querySelectorAll('.hs-d').forEach((x, k) => { x.hidden = k !== +b.dataset.bar })
+  })
+  q('[data-back]').addEventListener('click', () => go('stats'))
+  root.querySelectorAll('[data-open-prints]').forEach(b => b.addEventListener('click', openPrints))
+  const count = q('[data-vcount]'), save = q('[data-vsave]')
   const bump = () => { count.classList.remove('bump'); void count.offsetWidth; count.classList.add('bump') }
-  view.querySelectorAll('[data-vc]').forEach(b => b.addEventListener('click', () => {
+  root.querySelectorAll('[data-vc]').forEach(b => b.addEventListener('click', () => {
     state.vqty = Math.max(0, Math.min(30, state.vqty + Number(b.dataset.vc)))
     count.textContent = state.vqty; save.disabled = !state.vqty; bump()
   }))
-  view.querySelector('[data-vdate]').addEventListener('change', e => {
-    if (!e.target.value) return
-    state.vdate = e.target.value > t ? t : e.target.value
-    view.querySelector('[data-vdl]').textContent = vidDayLabel(state.vdate)
-    const v = videoMap()[state.vdate]
-    was.innerHTML = v == null ? 'Nada gravado nesse dia ainda.' : `Já gravado nesse dia: <b>${v} ${v === 1 ? 'vídeo' : 'vídeos'}</b> · gravar de novo substitui.`
+  const put = async (date, n) => {
+    const { error } = await sb.from('video_posts').upsert({ date, count: n, updated_at: new Date().toISOString() }, { onConflict: 'user_id,date' })
+    if (error) toast(/video_posts/.test(error.message) ? 'Falta criar a tabela dos vídeos no Supabase (migração 006).' : 'Erro ao gravar: ' + error.message)
+    return !error
+  }
+  q('[data-vclear]').addEventListener('click', async () => {
+    const date = state.vdate
+    if (!confirm(`Apagar os vídeos de ${date.slice(8)}/${date.slice(5, 7)}?`) || !await put(date, 0)) return
+    toast('Dia zerado')
+    await load('videoPosts')
+    if (state.tab === 'videos') renderVideos(false)
   })
   save.addEventListener('click', async () => {
     if (save.disabled) return
     const n = state.vqty, date = state.vdate
     save.disabled = true
-    const { error } = await sb.from('video_posts').upsert({ date, count: n, updated_at: new Date().toISOString() }, { onConflict: 'user_id,date' })
-    if (error) { save.disabled = false; return toast(/video_posts/.test(error.message) ? 'Falta criar a tabela dos vídeos no Supabase (migração 006).' : 'Erro ao gravar: ' + error.message) }
+    if (!await put(date, n)) { save.disabled = false; return }
     state.vqty = 0
     if (still()) save.textContent = 'Gravado'; else { save.classList.add('ok'); save.innerHTML = CHECK }
     count.textContent = 0; bump()
     toast(`${n} ${n === 1 ? 'vídeo gravado' : 'vídeos gravados'} em ${date.slice(8)}/${date.slice(5, 7)}`)
     await load('videoPosts')
-    setTimeout(() => { if (state.tab === 'videos') renderVideos(false) }, 900)
+    if (state.tab === 'videos' && root.isConnected) { fresh = date; box.classList.remove('in'); drawDays() }   // as telinhas caem no dia
+    setTimeout(() => { if (state.tab === 'videos') renderVideos(false) }, 1100)
   })
-  if (animate) reveal(view)
+  if (animate) { reveal(root); if (m.total) countFmt(q('[data-vtotal]'), m.total, v => int(Math.round(v))) }
 }
 
 // ---------- Recompensas ----------
