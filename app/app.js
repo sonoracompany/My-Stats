@@ -341,7 +341,7 @@ function backPill(tab) {
     requestAnimationFrame(() => { tick = false; pill.classList.toggle('on', scrollY > 90) })
   }, { passive: true })
 }   // a Carreira abre pelo Início; a página da live, pela Lives
-const DEEP = ['home', 'lives', 'live', 'stats', 'videos', 'rewards']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
+const DEEP = ['home', 'career', 'lives', 'live', 'stats', 'videos', 'rewards']   // telas já no verde mais fundo (a faixa atrás do relógio acompanha)
 const LUXE = ['home', 'career', 'lives', 'live', 'stats', 'videos', 'rewards']   // telas com o topo esmeralda de ponta a ponta (sem o cabeçalho de sempre)
 function go(tab) {
   const from = TAB_ORDER.indexOf(state.tab), to = TAB_ORDER.indexOf(tab)
@@ -666,91 +666,174 @@ function lxAnim(root, frac, total, animate) {
 
 // ---------- Carreira (abre pelo Início) ----------
 
+// a trilha de luz: sobe em degraus e engrossa de nov/2023 (0) até a meta (1), num quadro de 346 × 186
+const hyX = f => 18 + f * 306, hyY = f => 140 - f * 98 + 8 * Math.sin(f * 11)
+const hyBand = (a, b, grow) => {
+  const up = [], dn = []
+  for (let k = 0; k <= 60; k++) { const f = a + (b - a) * k / 60, w = (2.4 + f * 6.6) * grow, x = hyX(f).toFixed(1); up.push(`${x},${(hyY(f) - w).toFixed(1)}`); dn.unshift(`${x},${(hyY(f) + w).toFixed(1)}`) }
+  return `M${up.join('L')}L${dn.join('L')}z`
+}
+function careerTrail(f, stops) {
+  const mid = (a, b) => 'M' + Array.from({ length: 61 }, (_, k) => { const q = a + (b - a) * k / 60; return `${hyX(q).toFixed(1)},${hyY(q).toFixed(1)}` }).join('L')
+  return `<svg viewBox="0 0 346 186" aria-hidden="true"><defs>
+      <linearGradient id="hyL" gradientUnits="userSpaceOnUse" x1="18" x2="${hyX(Math.max(f, .05)).toFixed(0)}"><stop stop-color="#3fae7c"/><stop offset=".6" stop-color="#a5e07c"/><stop offset="1" stop-color="#e6ffce"/></linearGradient>
+      <linearGradient id="hyA" x2="0" y2="1"><stop stop-color="#c6f59a" stop-opacity=".3"/><stop offset="1" stop-color="#c6f59a" stop-opacity="0"/></linearGradient>
+      <radialGradient id="hyG"><stop stop-color="#e4ffc6" stop-opacity=".8"/><stop offset="1" stop-color="#c6f59a" stop-opacity="0"/></radialGradient>
+      <clipPath id="hyC"><rect class="hy-clip" x="-10" y="-40" width="${(hyX(f) + 10).toFixed(1)}" height="260"/></clipPath></defs>
+    ${stops.map(q => `<line class="g ${q <= f ? 'ok' : ''}" x1="${hyX(q).toFixed(1)}" x2="${hyX(q).toFixed(1)}" y1="${(hyY(q) + 40).toFixed(1)}" y2="184"/>`).join('')}
+    <path d="${hyBand(0, 1, 1)}" fill="#04281e" fill-opacity=".5" stroke="#04281e" stroke-opacity=".5" stroke-width="3" stroke-linejoin="round"/>
+    ${f > 0 ? `<g clip-path="url(#hyC)"><path d="${mid(0, f)}L${hyX(f).toFixed(1)},184L18,184z" fill="url(#hyA)"/><path d="${hyBand(0, f, 3)}" fill="#c6f59a" opacity=".08"/><path d="${hyBand(0, f, 1.9)}" fill="#c6f59a" opacity=".15"/><path d="${hyBand(0, f, 1)}" fill="url(#hyL)"/>
+      <path class="hy-run" d="${mid(0, f)}" pathLength="100" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 200"/></g>
+    <g class="hy-dot" transform="translate(${hyX(f).toFixed(1)} ${hyY(f).toFixed(1)})"><circle r="32" fill="url(#hyG)"/><circle class="hy-halo" r="19" fill="#d6ffaa" opacity=".45"/><circle r="10" fill="#fff"/><circle r="4.5" fill="#0f7558"/></g>` : ''}</svg>`
+}
+
+// a trilha acende do começo até hoje, com o total contando junto
+function trailAnim(root, f, total) {
+  const clip = root.querySelector('.hy-clip'), dot = root.querySelector('.hy-dot'), num = root.querySelector('.hl-num b'), run = ++state.hyRun
+  if (!clip || !dot) return
+  const t0 = performance.now(), dur = 1900
+  const step = t => {
+    const k = Math.min(Math.max(t - t0, 0) / dur, 1), e = 1 - (1 - k) ** 4, q = f * e
+    clip.setAttribute('width', (hyX(q) + 10).toFixed(1)); dot.setAttribute('transform', `translate(${hyX(q).toFixed(1)} ${hyY(q).toFixed(1)})`)
+    if (state.hyRun === run && num.isConnected) num.textContent = int(Math.round(total * e))   // tocar num marco para a contagem
+    if (k < 1) requestAnimationFrame(step)
+  }
+  step(t0)
+  requestAnimationFrame(step)
+}
+
 function renderCareer(animate) {
   const view = document.getElementById('view')
   const { lives, withdrawals } = state.data
-  const life = lifetime(lives)
-  const total = life.diamonds
+  const life = lifetime(lives), total = life.diamonds
   const lf = lifeForecast(total, lives)
   const rate = payoutRate(withdrawals, state.rate?.commercial)?.rate
   const end = lf.goal || 1e8   // sem meta, a trilha vai até 100M
-  const f = Math.min(total / end, 1)
-  const cur = today().slice(0, 7)
-  const [cy, cm] = cur.split('-').map(Number)
+  const f = Math.min(total / end, 1), pctOf = Math.floor(total / end * 100)
+  const cur = today().slice(0, 7), [cy, cm] = cur.split('-').map(Number)
   const nMonths = (cy - 2023) * 12 + (cm - 11) + 1   // desde nov/2023, contando o mês atual
-  const brlBig = v => (v >= 1e6 ? `R$ ${dec(v / 1e6, 1)}M` : brl0(v))
+  const lifeAvg = total / nMonths
+  const long = d => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+  const nm = n => `${n} ${n === 1 ? 'mês' : 'meses'}`
+  const span = n => (n < 24 ? nm(n) : `${Math.floor(n / 12)} anos${n % 12 ? ` e ${nm(n % 12)}` : ''}`)
+  const lastN = lf.nAvg === 1 ? 'no último mês' : `nos últimos ${lf.nAvg} meses`
 
-  const marks = [0.1, 0.25, 0.5, 0.75, 1].map(k => k * end)
-  const goalRow = !lf.goal ? '<span>Defina uma meta para a carreira</span>'
-    : lf.left <= 0 ? '<span>Meta batida! 🎉</span>'
-      : `<span>Faltam <b>${esc(mil1(lf.left))}</b>${lf.when ? ` · chega ~ ${esc(lf.when)}` : ''}</span>`
+  // paradas da trilha: tocar numa mostra ela no número grande; tocar de novo volta para o total
+  const stops = [.1, .25, .5, .75, 1].map(k => k * end)
+  const bigTotal = `<small>diamantes desde novembro de 2023</small><b>${esc(int(total))}</b><span class="lx-pct">${lf.goal ? `<i>${int(pctOf)}%</i>da meta de ${esc(goalLabel(end))}` : `<i>≈ ${esc(usdK(life.usd))}</i>em recompensas`}</span>`
+  const bigStop = v => {
+    if (v <= total) return `<small>marco de ${esc(millions(v))}</small><b>${esc(goalLabel(v))}</b><span class="lx-pct"><i>já passou</i>${esc(mil1(total - v))} atrás</span>`
+    const n = lf.avg ? Math.ceil((v - total) / lf.avg) : 0
+    return `<small>faltam para ${esc(millions(v))}</small><b>${esc(int(v - total))}</b><span class="lx-pct">${n ? `<i>${esc(shortMonthYear(lf.at(n)))}</i>no seu ritmo` : 'sem ritmo calculado ainda'}</span>`
+  }
 
-  let lead
-  if (!lf.goal) lead = 'Defina uma meta para a carreira e veja aqui quando você chega nela.'
-  else if (lf.left <= 0) lead = `Você passou dos <em>${esc(goalLabel(lf.goal))}</em>! Hora de pensar na próxima meta.`
-  else if (!lf.avg) lead = `Faltam <b>${esc(mil1(lf.left))}</b>. Ainda não há meses fechados para calcular o seu ritmo.`
-  else lead = `Faltam <b>${esc(mil1(lf.left))}</b>. Com a média ${lf.nAvg === 1 ? 'do último mês' : `dos últimos ${lf.nAvg} meses`} (<b>${esc(mil1(lf.avg))} por mês</b>), você chega aos <em>${esc(goalLabel(lf.goal))}</em> em <b>${esc(lf.whenLong)}</b>.`
+  const diff = lf.avg ? Math.round((lf.avg - lifeAvg) / lifeAvg * 100) : 0
+  const way = !lf.goal ? `Você já juntou <em>${esc(millions(Math.floor(total / 1e5) * 1e5))}</em> de diamantes em ${nm(nMonths)}.`
+    : lf.left <= 0 ? `Você passou dos <em>${esc(millions(lf.goal))}</em> de diamantes!`
+      : `Você já fez <em>${pctOf}%</em> do caminho até os ${esc(millions(lf.goal))}.`
+  const lead = way + (lf.avg && diff ? ` ${esc(cap(lastN))}, o ritmo ficou <b>${Math.abs(diff)}% ${diff > 0 ? 'acima' : 'abaixo'}</b> da sua média.` : '')
+
+  // a chegada, com o "e se eu fizesse X por mês"
+  const base = lf.avg || lifeAvg, step = 5e4, max = Math.max(Math.ceil(base * 2 / 5e5) * 5e5, 1e6)
+  const arrive = !lf.goal || lf.left <= 0 ? `<div class="hm-car hy-car">
+      <span class="hl-bh"><span class="hm-i">${ic('trophy')}</span>${lf.goal ? 'Meta batida' : 'Aonde você quer chegar?'}</span>
+      <b class="hm-v">${lf.goal ? esc(millions(lf.goal)) : 'Escolha uma meta'}</b><p>${lf.goal ? `Você já está <b>${esc(mil1(-lf.left))}</b> além dela. Hora de escolher a próxima.` : 'O app calcula quando você chega nela, no seu ritmo.'}</p>
+      <button type="button" class="hw-rep" data-lgoal>${ic('target')}${lf.goal ? 'Escolher a próxima meta' : 'Definir meta'}</button></div>`
+    : `<div class="hm-car hy-car">
+      <span class="hl-bh"><span class="hm-i">${ic('target')}</span>Chegada aos ${esc(millions(lf.goal))}</span>
+      <b class="hm-v" data-when aria-live="polite"></b><p data-how></p>
+      <div class="hy-if"><div><span>e se você fizer por mês</span><b data-pace></b></div>
+        <input type="range" min="${step * 4}" max="${max}" step="${step}" value="${Math.round(base / step) * step}" aria-label="Diamantes por mês"></div>
+      <button type="button" data-reset hidden>Voltar ao meu ritmo</button></div>`
+
+  // próximos marcos: até 4 paradas redondas entre hoje e a meta
+  const left = end - total, gap = [1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8].find(x => left / x <= 4) || 5e8
+  const next = []
+  if (left > 0) { for (let v = (Math.floor(total / gap) + 1) * gap; v < end; v += gap) next.push(v); next.push(end) }
+  const from = Math.max((Math.floor(total / gap)) * gap, 0), past = [1e6, 1e7, 2.5e7, 5e7, 7.5e7, 1e8, 1.5e8, 2e8, 3e8, 5e8].filter(v => v <= total)
+  const miles = `<div class="hs-b">${hsH(next.length ? 'Próximos marcos' : 'Marcos', next.length && lf.avg ? 'no seu ritmo' : '')}<div class="hm-card hy-ms">
+    <div class="hy-m done"><i>${CHECK}</i><span><b>${esc(goalLabel(past.at(-1)))}</b><small>também ${esc(past.slice(0, -1).map(goalLabel).join(', '))}</small></span><em>já passou</em></div>
+    ${next.map((v, k) => { const n = lf.avg ? Math.ceil((v - total) / lf.avg) : 0
+      return `<div class="hy-m ${k ? '' : 'hy-nx'}"><i></i><span><b>${esc(goalLabel(v))}</b><small>faltam ${esc(mil1(v - total))}</small></span><em>${n ? esc(shortMonthYear(lf.at(n))) : ''}</em>${k ? '' : `<div class="hw-pr"><i style="width:${((total - from) / (v - from) * 100).toFixed(1)}%"></i></div>`}</div>` }).join('')}
+  </div></div>`
+
+  const mx = Math.max(lf.avg, lifeAvg)
+  const pace = `<div class="hs-b">${hsH('Seu ritmo', 'por mês')}<div class="hm-card hy-rt">
+    ${lf.avg ? `<div class="hy-r on" style="margin-top:0"><div><span>${esc(lastN)}</span><b>${esc(mil1(lf.avg))}</b></div><u><i style="width:${(lf.avg / mx * 100).toFixed(1)}%"></i></u></div>` : ''}
+    <div class="hy-r" ${lf.avg ? '' : 'style="margin-top:0"'}><div><span>na carreira toda, ${nm(nMonths)}</span><b>${esc(mil1(lifeAvg))}</b></div><u><i style="width:${(lifeAvg / mx * 100).toFixed(1)}%"></i></u></div>
+  </div></div>`
 
   // mês a mês: os últimos 6 meses com dados (lives registradas ou resumo do TikTok)
   const months = []
-  for (let k = 0, m = cur; k < 6; k++, m = prevYm(m)) months.unshift([m, monthGems(lives, m)])
-  const withData = months.filter(([, v]) => v)
-  const top = Math.max(...months.map(([, v]) => v), 1)
-  const bestM = withData.filter(([m]) => m < cur).sort((a, b) => b[1] - a[1])[0]?.[0]
-  const monthsHtml = withData.length >= 2 ? `
-      <div class="lx-block">
-        <div class="lx-row lx-h"><small>MÊS A MÊS</small><small>DIAMANTES</small></div>
-        ${withData.map(([m, v]) => `<div class="cx-yr ${m === cur ? 'cx-cur' : m === bestM ? 'cx-best' : ''}"><span>${esc(cap(monthWord(m)))}<small>${m === cur ? 'em andamento' : m === bestM ? 'melhor mês' : m.slice(0, 4)}</small></span><i><i style="width:${(v / top * 100).toFixed(1)}%"></i></i><b class="num">${esc(mil1(v))}</b></div>`).join('')}
-      </div>` : ''
-
-  // marcos: os que já passou e a previsão dos próximos
-  const steps = [...new Set([1e6, 1e7, 2.5e7, 5e7, 7.5e7, end])].filter(v => v <= end).sort((a, b) => a - b)
-  const msHtml = steps.map(v => {
-    if (v <= total) return `<div class="cx-mi"><i></i><b>${esc(millions(v))}</b><span>alcançado</span></div>`
-    const n = lf.avg ? Math.ceil((v - total) / lf.avg) : 0
-    return `<div class="cx-mi fut"><i></i><b>${esc(millions(v))}</b><span>${n ? `previsão ~ ${esc(shortMonthYear(lf.at(n)))}` : `faltam ${esc(mil1(v - total))}`}</span></div>`
-  }).join('')
+  for (let k = 0, m = cur; k < 6; k++, m = prevYm(m)) { const s = monthStats(lives, m); if (s.gems) months.unshift([m, s]) }
+  const bestM = months.filter(([m]) => m < cur).sort((a, b) => b[1].gems - a[1].gems)[0]?.[0]
+  const items = months.map(([m, s], k) => {
+    const b = months[k - 1], p = b && b[0] === prevYm(m) && m !== cur ? Math.round((s.gems - b[1].gems) / b[1].gems * 100) : null
+    return { v: s.gems, name: `${cap(monthWord(m))} de ${m.slice(0, 4)}`, note: m === cur ? 'em andamento' : m === bestM && months.length > 2 ? 'melhor mês' : '', tick: monShort(new Date(`${m}-15T12:00`)),
+      sub: p == null ? '' : p ? `<em class="${p < 0 ? 'd' : ''}">${p > 0 ? '↑' : '↓'} ${Math.abs(p)}%</em> do mês anterior` : 'igual ao mês anterior',
+      kv: [['lives', s.ls.length ? int(s.ls.length) : '—'], ['por hora', s.perHour ? mil1(s.perHour) : '—'], ['ganho', s.usd ? usdK(s.usd) : '—']] }
+  })
+  const monthsHtml = items.length >= 2 ? `<div class="hs-b">${hsH('Mês a mês', 'toque numa barra')}${hsBars(items, items.length - 1)}</div>` : ''
 
   // melhores meses entre os que têm dados
   const all = new Set([...lives.map(l => l.date?.slice(0, 7)), ...(state.data.summaries || []).map(s => s.month)].filter(m => m && m < cur))
   const ranked = [...all].map(m => [m, monthGems(lives, m), lives.filter(l => l.date?.startsWith(m)).length]).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).slice(0, 3)
-  const bestHtml = ranked.length >= 2 ? `
-      <div class="lx-block">
-        <div class="lx-row lx-h"><small>MELHORES MESES</small><small>REGISTRADOS</small></div>
-        ${ranked.map(([m, v, n], i) => `<div class="rk"><span class="pos ${i === 0 ? 'g' : ''}">${i + 1}º</span><div class="t"><b>${esc(cap(monthWord(m)))} de ${m.slice(0, 4)}</b><span>${n ? `${n} ${n === 1 ? 'live' : 'lives'}` : 'resumo do TikTok'}</span></div><b class="num">${esc(mil1(v))}</b></div>`).join('')}
-      </div>` : ''
+  const bestHtml = ranked.length >= 2 ? `<div class="hs-b">${hsH('Melhores meses', 'registrados no app')}<div class="hm-card hy-rk">${ranked.map(([m, v, n], i) =>
+    `<div><i>${i + 1}</i><span><b>${esc(cap(monthWord(m)))}</b><small>${m.slice(0, 4)}, ${n ? `${n} ${n === 1 ? 'live' : 'lives'}` : 'resumo do TikTok'}</small></span><b>${esc(mil1(v))}</b></div>`).join('')}</div></div>` : ''
 
+  const reais = life.usd * (rate || 0)
   view.innerHTML = `
-    <div class="lx cx">
-      <section class="lx-hero cx-hero">
-        <div class="lx-bar"><button type="button" class="lx-prints" data-back>${ic('back')}Início</button><span>DESDE NOV/2023</span></div>
-        <p class="lx-hi">Sua <b>carreira</b></p>
-        <div class="cx-big"><small>DIAMANTES NO TOTAL</small><b data-count>${esc(int(total))}</b><span>≈ ${esc(usd0(Math.round(life.usd)))} em recompensas</span></div>
-        <div class="cx-track">
-          <div class="cx-rail"><i style="width:${(f * 100).toFixed(1)}%"></i></div>
-          ${marks.map(v => `<span class="cx-ms ${v <= total ? 'ok' : 'fut'}" style="left:${(v / end * 100).toFixed(1)}%"><i></i>${esc(goalLabel(v))}</span>`).join('')}
-          <span class="cx-now" style="left:${(f * 100).toFixed(1)}%"></span>
-        </div>
-        <div class="cx-goalrow">${goalRow}<button type="button" class="lx-goal" data-lgoal>${ic('target')}<b>${lf.goal ? esc(goalLabel(lf.goal)) : 'Definir meta'}</b>${ic('pen')}</button></div>
-        <div class="lx-glass">
-          <div><small><i>${ic('cal')}</i>meses</small><b class="num">${nMonths}</b></div>
-          <div><small><i>${ic('stats')}</i>por mês</small><b class="num">${esc(mil1(total / nMonths))}</b></div>
-          <div><small><i>${ic('usd')}</i>em reais</small><b class="num">${rate ? esc(brlBig(life.usd * rate)) : '—'}</b></div>
+    <div class="lx hm hl hs hw hy">
+      <section class="hm-hero">
+        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hm-in">
+          <div class="hm-bar"><p>Carreira</p><button type="button" class="hm-prints" data-back aria-label="Voltar para o Início">${ic('back')}Início</button></div>
+          <div class="hl-num" aria-live="polite">${bigTotal}</div>
+          <div class="hy-tr">${careerTrail(f, stops.map(v => v / end))}${stops.map(v => `<button type="button" class="hy-st ${v <= total ? 'ok' : ''} ${v === end ? 'end' : ''}" data-ms="${v}" aria-pressed="false" aria-label="Marco de ${esc(millions(v))}" style="left:${(hyX(v / end) / 3.46).toFixed(2)}%;top:${(hyY(v / end) / 1.86).toFixed(2)}%"><i></i><b>${esc(goalLabel(v))}</b></button>`).join('')}</div>
+          <div class="hy-go"><span>${!lf.goal ? 'Aonde você quer chegar?' : lf.left > 0 ? `Faltam <b>${esc(mil1(lf.left))}</b>` : '<b>Meta batida!</b>'}</span><button type="button" class="hm-goal" data-lgoal aria-label="${lf.goal ? 'Editar a meta da carreira' : 'Definir a meta da carreira'}">${lf.goal ? `Meta ${esc(goalLabel(lf.goal))}` : 'Definir meta'}${ic('pen')}</button></div>
+          <div class="hm-glass">
+            <div><small>${ic('cal')}meses</small><b>${nMonths}</b></div>
+            <div><small>${ic('usd')}em dólar</small><b>${esc(life.usd >= 1e6 ? `US$ ${dec(life.usd / 1e6, 2)}M` : `US$ ${int(Math.round(life.usd / 1e3))}K`)}</b></div>
+            <div><small>${ic('bank')}em reais</small><b>${rate ? esc(reais >= 1e6 ? `R$ ${dec(reais / 1e6, 1)}M` : brl0(reais)) : '—'}</b></div>
+          </div>
         </div>
       </section>
-      <section class="lx-sheet">
-        <div class="lx-lead"><small>NO RITMO ATUAL</small><p>${lead}</p></div>
-        ${monthsHtml}
-        <div class="lx-block">
-          <div class="lx-row lx-h"><small>MARCOS</small><small>${lf.avg ? 'NO RITMO ATUAL' : ''}</small></div>
-          <div class="cx-tl">${msHtml}</div>
-        </div>
-        ${bestHtml}
+      <section class="lx-sheet hm-sheet">
+        <p class="hm-lead">${lead}</p>
+        ${arrive}${miles}${pace}${monthsHtml}${bestHtml}
       </section>
     </div>`
-  if (animate) reveal(view)
-  view.querySelector('[data-back]').addEventListener('click', () => go('home'))
-  view.querySelector('[data-lgoal]').addEventListener('click', () => openGoal('total'))
+  const root = view.querySelector('.hy')
+  pinHero()
+  state.hyRun = (state.hyRun || 0) + 1
+  if (animate) { reveal(root); if (!still()) trailAnim(root, f, total) }
+  root.querySelector('[data-back]').addEventListener('click', () => go('home'))
+  root.querySelectorAll('[data-lgoal]').forEach(b => b.addEventListener('click', () => openGoal('total')))
+  const num = root.querySelector('.hl-num')
+  const show = v => { state.hyRun++; root.querySelectorAll('[data-ms]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.ms === v)); num.innerHTML = v ? bigStop(v) : bigTotal }
+  root.querySelectorAll('[data-ms]').forEach(b => b.addEventListener('click', () => show(b.getAttribute('aria-pressed') === 'true' ? 0 : +b.dataset.ms)))
+  num.addEventListener('click', () => show(0))
+  root.querySelector('.hs-bars')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-bar]')
+    if (!b) return
+    const box = e.currentTarget
+    box.querySelectorAll('[data-bar]').forEach(x => x.setAttribute('aria-pressed', x === b))
+    box.querySelectorAll('.hs-d').forEach((x, k) => { x.hidden = k !== +b.dataset.bar })
+  })
+  const range = root.querySelector('.hy-if input')
+  if (!range) return
+  const n0 = Math.ceil(lf.left / base), q = s => root.querySelector(s), start = range.value
+  const calc = own => {
+    const v = own ? base : +range.value, n = Math.ceil(lf.left / v), d = n0 - n
+    range.style.setProperty('--f', `${(range.value - range.min) / (range.max - range.min) * 100}%`)
+    q('[data-when]').textContent = cap(long(lf.at(n)))
+    q('[data-pace]').textContent = mil1(v)
+    q('[data-how]').innerHTML = own ? `em <b>${span(n)}</b>, no ritmo ${lf.avg ? (lf.nAvg === 1 ? 'do último mês' : `dos últimos ${lf.nAvg} meses`) : 'médio da carreira'}` : `<b>${d ? `${span(Math.abs(d))} ${d > 0 ? 'antes' : 'depois'}` : 'no mesmo mês'}</b>, com ${esc(mil1(v / 30))} por dia`
+    q('[data-reset]').hidden = own
+  }
+  range.addEventListener('input', () => calc(false))
+  q('[data-reset]').addEventListener('click', () => { range.value = start; calc(true) })
+  calc(true)
 }
 
 // Meta de diamantes do mês (ou do acumulado, com ym = 'total'): definir, mudar e ver as dos meses anteriores
