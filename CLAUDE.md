@@ -101,9 +101,11 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   (o que ele mais gostou; `state.lweeks` guarda as abertas), ou por diamantes / por hora. Tocar numa live abre a edição; só o cartão da melhor abre a
   **página da live** (`renderLive`, rota `live`, `state.liveId`). A barrinha `hm-mini` também aparece aqui, com troca de mês. `pinHero` faz o topo
   mais alto que a tela rolar até o fim antes de prender. `DEEP` = telas que já usam o verde mais fundo.
-- **Estatísticas redesenhada (opção "A Abas", aprovada):** `renderStats` com topo esmeralda (projeção do mês que conta
-  do zero, barra do mês, faixa dólares/reais/limite), cartão da sequência com o foguinho colorido (`FLAME`), e abas
-  Público / Engajamento / Ritmo (`statsPane`; `state.stab`). Calendário e últimos 6 meses saíram (estão na Lives e na Carreira).
+- **Estatísticas no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderStats`, estilos `hs-*` no fim de `style.css`. Topo com a previsão do
+  mês e a **curva do mês** (`monthCurve`: diamantes somados dia a dia, mês anterior atrás, previsão pontilhada; arrastar o dedo mostra o total até o
+  dia, tocar no mesmo dia volta). Folha: frase do mês, **Semana a semana** (`weeksCard`: 6 semanas inteiras, de segunda a domingo, mesmo quando pegam dois
+  meses; na Lives a semana mostra só os dias do mês), sequência em cobre com o foguinho (`streakCard`), cartão Seus vídeos e abas Público / Engajamento /
+  Ritmo (`statsPane`, `state.stab`). `hsBars` = barras que respondem ao toque (semanas e melhor dia da semana).
 - **Seus vídeos** (`renderVideos`, rota `videos`, abre pelo cartão abaixo da sequência na Estatísticas): registrar vídeos
   (seletor de data + quantidade + Gravar, que substitui o número do dia e volta a zero), últimos 14 dias, vindos dos vídeos
   comparando **por dia**, "a quantidade influencia?" (lives com vídeo no dia ou na véspera × sem, desde o 1º registro),
@@ -119,7 +121,6 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico"). O Início está
   pronto (prévia em `design/v3.html`). **Lives aprovada e
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
-  **Estatísticas em prévia** (`design/v5.html`; código pronto em `design/estatisticas.patch`, **ainda não aprovado nem aplicado**: curva do mês que se
-  percorre com o dedo, semana a semana, sequência em cobre, abas; ao aprovar, `git apply`, tirar os estilos `st-*`/`cx-teaser` sem uso, testar, publicar e apagar o patch).
+  **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
   Depois: Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
