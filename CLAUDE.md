@@ -92,9 +92,11 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   (`sparkline`, a partir de 4 lives) e últimas lives. Ao rolar, desce a barrinha `hm-mini` com total, % e Prints.
   **Laranja só** na melhor live do mês, no "esperado para hoje" e no **cartão da Carreira, inteiro em cobre** (pedido dele). Recorde da carreira não existe, faltam dados.
   A barra de abas agora mostra o nome das 4 abas.
-- **Tela Carreira** (`renderCareer`, rota `career`, abre pelo cartão do Início): total desde nov/2023, trilha de marcos até
-  a meta do acumulado, ritmo e previsão, mês a mês, marcos e melhores meses. Ano a ano e datas dos marcos antigos não
-  aparecem porque não há histórico mês a mês antes do app (só o total em `LIFETIME`).
+- **Carreira no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderCareer`, rota `career`, abre pelo cartão do Início, estilos `hy-*` no fim
+  de `style.css`. Topo com a **trilha de luz** (`careerTrail`, animada por `trailAnim`) que sobe e engrossa de nov/2023 até a meta do acumulado; tocar num
+  marco troca o número grande (já passou / quanto falta e mês previsto), tocar de novo volta. Cartão em cobre "Chegada aos X" com o **"e se você fizer por
+  mês"** (barra de arrastar, usa `lifeForecast`), próximos marcos redondos, ritmo (últimos meses × carreira toda), mês a mês (`hsBars`) e melhores meses.
+  Ano a ano e datas dos marcos antigos não aparecem porque não há histórico mês a mês antes do app (só o total em `LIFETIME`).
 - **Lives no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderLives`, estilos `hl-*` no fim de `style.css`. Topo verde fundo com troca
   de mês, total e calendário (começa no domingo; cor do dia mais fraco ao mais forte, melhor dia em cobre; **tocar num dia mostra o total dele** e
   "Abrir live"). Folha: frase do mês, cartão "Melhor do mês" inteiro em cobre, comparativo em lista e lives **em semanas que abrem e fecham**
@@ -128,8 +130,6 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
   **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
   **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
-  **Carreira: prévia feita, esperando ele aprovar** (`design/v7.html`; mudanças prontas em `design/carreira.patch`, aplicar com `git apply`; estilos `hy-*`).
-  Topo com a trilha de luz (`careerTrail`) de nov/2023 até a meta, marcos que respondem ao toque, cartão em cobre "Chegada aos 100 milhões" com o
-  "e se você fizer por mês", próximos marcos, ritmo, mês a mês e melhores meses. Artifact: https://claude.ai/artifact/RoFdpmcueXbxYySrL5fMTs
+  **Carreira aprovada e publicada** (prévia em `design/v7.html`).
   Depois: o resto da página Seus vídeos, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
