@@ -134,5 +134,9 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
   **Carreira aprovada e publicada** (prévia em `design/v7.html`).
   **Seus vídeos aprovada e publicada** (prévia em `design/v8.html`).
-  A repaginação das telas terminou; falta só conferir a página da live (`renderLive`), que ainda usa peças antigas `ls-*`/`ld-*`. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Página da live: prévia feita, esperando ele aprovar** (`design/v9.html`; mudanças prontas em `design/live.patch`, aplicar com `git apply`; estilos `hz-*`).
+  Topo com o **palco** (`liveStage`): cada luz é uma live do mês, a acesa é a da página; tocar ou arrastar compara com outra live. Recompensa em cobre,
+  comparada à média, quem passou pela live, engajamento e lives com o mesmo título. Ao publicar, tirar os estilos antigos `ls-*`/`ld-*`/`nx-*` que ninguém
+  mais usa (conferir antes: `ld-note` ainda é da Estatísticas). Artifact: https://claude.ai/artifact/ErNwg7stZob5dALDkS5K6t
+  Com ela, a repaginação termina. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.

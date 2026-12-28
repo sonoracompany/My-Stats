@@ -1,0 +1,253 @@
+diff -ru a/app/app.js b/app/app.js
+--- a/app/app.js	2026-12-28 23:21:57.719651453 +0000
++++ b/app/app.js	2026-12-28 23:21:57.721445854 +0000
+@@ -1357,93 +1357,142 @@
+ 
+ // ---------- Página da live (abre pelo cartão da melhor live do mês) ----------
+ 
++// o palco: uma luz para cada live do mês, na ordem dos dias; a altura são os diamantes, a acesa é a live da página
++function liveStage(ml, l, avg, best) {
++  const n = ml.length, mx = Math.max(...ml.map(x => Number(x.diamonds) || 0), 1), H = 122
++  const X = t => 16 + 328 * t, Y = t => 144 + 72 * t * (1 - t)   // a beira do palco é uma curva
++  const at = ml.map((x, k) => (n === 1 ? .5 : k / (n - 1)))
++  const w = Math.min(11, 328 / n * .62), gap = 328 / Math.max(n - 1, 1)
++  const lights = ml.map((x, k) => {
++    const me = x.id === l.id, cx = X(at[k]), y = Y(at[k]), h = Math.max((Number(x.diamonds) || 0) / mx * H, 5), b = me ? w * .85 : w * .5, a = me ? w * .3 : w * .18
++    return `<g class="hz-l ${me ? 'me' : ''} ${me && best ? 'w' : ''}" data-k="${k}" style="--i:${k}"><path class="bm" d="M${(cx - a).toFixed(1)} ${y.toFixed(1)}L${(cx - b).toFixed(1)} ${(y - h).toFixed(1)}H${(cx + b).toFixed(1)}L${(cx + a).toFixed(1)} ${y.toFixed(1)}Z"/><ellipse class="lp" cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(me ? w * .55 : w * .36).toFixed(1)}" ry="${me ? 2.6 : 1.7}"/><circle class="tp" cx="${cx.toFixed(1)}" cy="${(y - h).toFixed(1)}" r="${me ? 4.5 : Math.min(2.4, w * .3).toFixed(1)}"/></g>`
++  })
++  const me = ml.findIndex(x => x.id === l.id), mt = at[me], mcx = X(mt), my = Y(mt), day = k => +ml[k].date.slice(8), off = avg / mx * H
++  const tag = k => `<text x="${X(at[k]).toFixed(1)}" y="${(Y(at[k]) + 19).toFixed(1)}" text-anchor="middle">${day(k)}</text>`
++  const far = k => Math.abs(k - me) * gap > 26
++  return `<div class="hz-stage" role="slider" tabindex="0" aria-label="Lives do mês, para comparar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${me + 1}"><svg viewBox="0 0 360 186" aria-hidden="true">
++    <defs><linearGradient id="hzb" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#c6f59a"/><stop offset="1" stop-color="#8fe0a8" stop-opacity=".22"/></linearGradient>
++      <linearGradient id="hzm" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#dcffb8"/><stop offset="1" stop-color="#c6f59a" stop-opacity=".6"/></linearGradient>
++      <linearGradient id="hzw" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff3e6"/><stop offset=".3" stop-color="#ffb27a"/><stop offset="1" stop-color="#f08a45" stop-opacity=".7"/></linearGradient>
++      <linearGradient id="hzf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c6f59a" stop-opacity=".2"/><stop offset="1" stop-color="#c6f59a" stop-opacity="0"/></linearGradient>
++      <linearGradient id="hzc" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${best ? '#ffb27a' : '#dcffb8'}" stop-opacity=".42"/><stop offset="1" stop-color="${best ? '#ffb27a' : '#dcffb8'}" stop-opacity="0"/></linearGradient></defs>
++    <path class="fl" d="M-33 131.6Q180 192.4 393 131.6V190H-33Z"/><path class="ed" d="M-33 131.6Q180 192.4 393 131.6"/>
++    <path class="cone" d="M${(mcx - 4).toFixed(1)} ${my.toFixed(1)}L${(mcx - 46).toFixed(1)} -34H${(mcx + 46).toFixed(1)}L${(mcx + 4).toFixed(1)} ${my.toFixed(1)}Z"/>
++    ${lights.filter((_, k) => k !== me).join('')}
++    ${n > 1 ? `<path class="av" d="M${X(0)} ${(144 - off).toFixed(1)}Q180 ${(180 - off).toFixed(1)} ${X(1)} ${(144 - off).toFixed(1)}"/>` : ''}${lights[me]}
++    ${far(0) ? tag(0) : ''}${far(n - 1) ? tag(n - 1) : ''}<text class="d" x="${mcx.toFixed(1)}" y="${(my + 19).toFixed(1)}" text-anchor="middle">${day(me)}</text></svg></div>`
++}
++
+ function renderLive(animate) {
+   const view = document.getElementById('view')
+   const { lives, withdrawals } = state.data
+   const l = lives.find(x => x.id === state.liveId)
+   if (!l) return go('lives')
+-  const ym = l.date.slice(0, 7)
+-  const ml = lives.filter(x => x.date?.startsWith(ym))
+-  const rank = [...ml].sort((a, b) => (b.diamonds || 0) - (a.diamonds || 0)).findIndex(x => x.id === l.id) + 1
++  const ym = l.date.slice(0, 7), mName = monthWord(ym)
++  const ml = lives.filter(x => x.date?.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date) || String(a.created_at || '').localeCompare(String(b.created_at || '')))
++  const gems = Number(l.diamonds) || 0, ph = perHour(l)
++  const rank = ml.filter(x => (Number(x.diamonds) || 0) > gems).length + 1, best = rank === 1 && gems > 0
+   const rate = payoutRate(withdrawals, state.rate?.commercial)?.rate
+-  const gems = Number(l.diamonds) || 0
+-  const ph = perHour(l)
+-  const n = v => (v == null ? null : Number(v))
+   const dlong = new Date(`${l.date}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', '')
+-  const tag = `${weekday(l.date).toUpperCase()} · ${+l.date.slice(8)} ${monShort(new Date(`${l.date}T12:00`)).toUpperCase()}`
+-  const mName = monthWord(ym)
++  const dayOf = x => `${+x.date.slice(8)} de ${monShort(new Date(`${x.date}T12:00`))}`
++  const count = v => int(Math.round(v))
+ 
+-  // comparada à média do mês
+-  const avgPh = avgOf(ml.map(x => ({ v: perHour(x) })), 'v')
+-  const cmpRows = [
+-    ['gem', 'Diamantes', gems, avgOf(ml, 'diamonds'), mil1],
+-    ['clock', 'Por hora', ph, avgPh, mil1],
+-    ['cal', 'Duração', n(l.duration_min), avgOf(ml, 'duration_min'), v => hours(Math.round(v))],
+-    ['eye', 'Pico', n(l.peak_viewers), avgOf(ml, 'peak_viewers'), v => int(Math.round(v))],
+-    ['user', 'Seguidores', n(l.new_followers), avgOf(ml, 'new_followers'), v => '+' + int(Math.round(v))],
+-  ].filter(([, , a, b]) => a != null && a > 0 && b)
+-  const cmp = cmpRows.map(([icon, label, a, b, fmt]) => {
+-    const p = Math.round((a - b) / b * 100), mx = Math.max(a, b), up = p >= 0
+-    return `<div class="ls-cr"><div class="ls-crh"><span class="si g">${ic(icon)}</span><span class="ls-crl">${esc(label)}<small>média: ${esc(fmt(b))}</small></span><b>${esc(fmt(a))}</b><em class="${up ? 'u' : 'd'}">${up ? '↑' : '↓'} ${Math.abs(p)}%</em></div>
+-      <div class="ls-cb"><u style="width:${(b / mx * 100).toFixed(0)}%"></u><i class="${up ? '' : 'd'}" style="width:${(a / mx * 100).toFixed(0)}%"></i></div></div>`
++  // comparada à média do mês ou à live tocada no palco
++  const META = [
++    ['gem', 'Diamantes', x => Number(x.diamonds), mil1], ['stats', 'Por hora', perHour, mil1], ['clock', 'Duração', x => Number(x.duration_min), v => hours(Math.round(v))],
++    ['eye', 'Pico', x => Number(x.peak_viewers), count], ['user', 'Seguidores', x => Number(x.new_followers), v => `+${count(v)}`]]
++  const mean = get => avgOf(ml.map(x => ({ v: get(x) })), 'v')
++  const rows = (list, other) => list.map(([icon, label, get, fmt]) => {
++    const a = get(l), b = other ? get(other) : ml.length > 1 ? mean(get) : 0
++    return a > 0 ? hsRow(icon, label, b > 0 ? `${other ? 'a outra' : 'média'}: ${fmt(b)}` : '', fmt(a), b > 0 ? hsPct(a, b) : '<em></em>') : ''
+   }).join('')
+-  const avgG = avgOf(ml, 'diamonds')
+-  const note = !ml.length || ml.length < 2 || !ph || !avgPh ? ''
+-    : gems >= avgG && ph < avgPh ? 'Rendeu mais no total, mas menos por hora: lives longas tendem a render menos por hora.'
+-      : gems >= avgG ? 'Acima da média do mês no total e por hora.'
+-        : ph >= avgPh ? 'Rendeu menos no total, mas mais por hora: foi uma live mais curta e forte.'
+-          : 'Abaixo da média do mês no total e por hora.'
+-
+-  const tiles = list => list.filter(([, v]) => v != null && !Number.isNaN(v)).map(([label, v]) => `<div><small>${label}</small><b>${esc(v)}</b></div>`).join('')
+-  const pub = tiles([
+-    ['Visualizações', l.views != null ? mil1(l.views) : null], ['Espectadores', l.unique_viewers != null ? mil1(l.unique_viewers) : null], ['Ativos', l.active_viewers != null ? mil1(l.active_viewers) : null],
+-    ['Pico', l.peak_viewers != null ? int(l.peak_viewers) : null], ['Média ao vivo', l.avg_viewers != null ? int(l.avg_viewers) : null], ['Tempo médio', l.avg_watch_sec != null ? watchTime(l.avg_watch_sec) : null]])
+-  const eng = tiles([
+-    ['Curtidas', l.likes != null ? mil1(l.likes) : null], ['Comentários', l.comments != null ? mil1(l.comments) : null], ['Compartilha&shy;mentos', l.shares != null ? mil1(l.shares) : null],
+-    ['Presentea&shy;dores', l.gifters != null ? int(l.gifters) : null], ['💎 por presenteador', l.gifters ? int(Math.round(gems / l.gifters)) : null], ['💎 por espectador', l.unique_viewers ? dec(gems / l.unique_viewers, 2) : null]])
++  const cmpHtml = other => `<div class="hm-h"><h3>${other ? `Comparada a ${esc(dayOf(other))}` : ml.length > 1 ? 'Comparada à média' : 'Os números'}</h3>${other ? '<button type="button" data-avg>Voltar à média</button>' : ml.length > 1 ? `<span>${ml.length} lives em ${esc(mName)}</span>` : ''}</div><div class="hm-card hl-cmp">${rows(META, other)}</div>`
++
++  // frase: a posição no mês, a distância da média e o rendimento por hora
++  const avgG = mean(x => Number(x.diamonds)), avgPh = mean(perHour), avgMin = mean(x => Number(x.duration_min))
++  const over = avgG ? Math.round((gems - avgG) / avgG * 100) : 0, overH = ph && avgPh ? Math.round((ph - avgPh) / avgPh * 100) : 0
++  const lead = ml.length < 2 ? `A <em>primeira live</em> registrada em ${esc(mName)}.`
++    : [`Foi a <em>${best ? 'melhor live' : `${rank}ª de ${ml.length} lives`}</em> de ${esc(mName)}${over ? `, <b>${Math.abs(over)}% ${over > 0 ? 'acima' : 'abaixo'}</b> da média` : ''}.`,
++      !overH || !over ? '' : over > 0 && overH < 0 ? `Por hora rendeu menos${l.duration_min > avgMin ? ', porque foi mais longa' : ''}.` : over < 0 && overH > 0 ? `Mas por hora rendeu <b>${overH}% mais</b>.` : over > 0 ? 'Por hora também rendeu mais.' : ''].filter(Boolean).join(' ')
+ 
+   // recompensa: a porcentagem da live pelas regras do TikTok
+-  const pctL = livePct(l.duration_min, l.new_followers)
+-  const base = pctL - ((l.new_followers ?? 0) >= 5 ? 2 : 0)
+-  const why = { 38: '38% por 25 min ou mais', 35: '35% por 10 min ou mais', 30: '30% por 5 min ou mais', 20: '20% (menos de 5 min)' }[base] + ((l.new_followers ?? 0) >= 5 ? ' + 2% por 5 novos seguidores' : '')
+-  const usdV = l.rewards_usd != null ? Number(l.rewards_usd) : gems * 0.01 * pctL / 100
+-  const same = l.title ? lives.filter(x => x.title === l.title) : []
+-  const sameBest = same.length ? Math.max(...same.map(x => Number(x.diamonds) || 0)) : 0
++  const pctL = livePct(l.duration_min, l.new_followers), extra = (l.new_followers ?? 0) >= 5
++  const why = { 38: '38% por 25 min ou mais', 35: '35% por 10 min ou mais', 30: '30% por 5 min ou mais', 20: '20% por menos de 5 min' }[pctL - (extra ? 2 : 0)] + (extra ? ', mais 2% por 5 seguidores novos' : '')
++  const calc = gems * 0.01 * pctL / 100, usdV = l.rewards_usd != null ? Number(l.rewards_usd) : calc
++  const fromPrint = l.rewards_usd != null && Math.abs(usdV - calc) > 0.5
++
++  // público: do total de visualizações até quem mandou presente
++  const steps = [['Visualizações', l.views], ['Espectadores', l.unique_viewers], ['Ativos', l.active_viewers], ['Presenteadores', l.gifters]].filter(([, v]) => v > 0)
++  const widest = Math.max(...steps.map(([, v]) => v), 1), oneIn = l.unique_viewers && l.gifters ? Math.round(l.unique_viewers / l.gifters) : 0
++  const kv = [['pico', l.peak_viewers && int(l.peak_viewers)], ['média ao vivo', l.avg_viewers && int(l.avg_viewers)], ['tempo médio', l.avg_watch_sec && watchTime(l.avg_watch_sec)]].filter(([, v]) => v)
++  const pub = steps.length || kv.length ? `<div class="hs-b">${hsH('Quem passou pela live')}<div class="hm-card hz-pu">
++      ${steps.map(([t, v], k) => `<div class="hy-r ${k === steps.length - 1 && k ? 'on' : ''}"><div><span>${t}</span><b>${esc(mil1(v))}</b></div><u><i style="width:${(v / widest * 100).toFixed(1)}%"></i></u></div>`).join('')}
++      ${kv.length ? `<dl class="hw-kv">${kv.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}</div>
++      ${oneIn > 1 ? `<p class="hz-n">De cada <b>${int(oneIn)} pessoas</b> que entraram, 1 mandou presente.</p>` : ''}</div>` : ''
++  const eng = rows([['heart', 'Curtidas', x => Number(x.likes), mil1], ['text', 'Comentários', x => Number(x.comments), mil1], ['copy', 'Compartilhadas', x => Number(x.shares), mil1],
++    ['gem', 'Por presenteador', x => (x.gifters ? Number(x.diamonds) / x.gifters : 0), count], ['user', 'Por espectador', x => (x.unique_viewers ? Number(x.diamonds) / x.unique_viewers : 0), v => dec(v, 1)]])
++
++  const same = l.title ? lives.filter(x => x.title === l.title).sort((a, b) => (b.diamonds || 0) - (a.diamonds || 0)) : []
++  const spot = same.indexOf(l), show = same.length > 5 && spot > 4 ? [...same.slice(0, 4), l] : same.slice(0, 5)
++  const hint = ml.length > 1 ? 'Cada luz é uma live. Toque para comparar.' : ''
+ 
+   view.innerHTML = `
+-    <div class="lx ls ld">
+-      <section class="lx-hero ld-hero">
+-        <div class="lx-bar"><button type="button" class="lx-prints" data-back>${ic('back')}Lives</button><span>${esc(tag)}</span></div>
+-        <div class="ld-title"><span class="ld-tag">${ic('trophy')}${rank === 1 ? `melhor live de ${esc(mName)} · 1ª de ${ml.length}` : `${rank}ª de ${ml.length} em ${esc(mName)}`}</span><h2>${esc(l.title || fmtDate(l.date))}</h2><p>${esc(dlong)}${l.duration_min ? ` · ${esc(hours(l.duration_min))} ao vivo` : ''}</p></div>
+-        <div class="ls-big"><small>DIAMANTES</small><b data-count>${esc(int(gems))}</b><span class="ld-money">≈ ${esc(usd(usdV))}${rate ? ` · ${esc(brl0(usdV * rate))}` : ''}</span></div>
+-        <div class="lx-glass">
+-          <div><small><i>${ic('clock')}</i>por hora</small><b class="num">${ph ? esc(mil1(ph)) : '—'}</b></div>
+-          <div><small><i>${ic('user')}</i>seguidores</small><b class="num">${l.new_followers != null ? `+${esc(int(l.new_followers))}` : '—'}</b></div>
+-          <div><small><i>${ic('eye')}</i>pico</small><b class="num">${l.peak_viewers != null ? esc(int(l.peak_viewers)) : '—'}</b></div>
++    <div class="lx hm hl hs hw hz">
++      <section class="hm-hero">
++        <div class="hm-sky" aria-hidden="true"><i></i><i></i><i></i></div>
++        <div class="hm-in">
++          <div class="hm-bar"><div class="hz-t"><small>${esc(cap(dlong))}</small><h2>${esc(l.title || 'Live')}</h2></div><button type="button" class="hm-prints" data-back aria-label="Voltar para Lives">${ic('back')}Voltar</button></div>
++          <div class="hl-num"><small>diamantes</small><b data-ltotal>${esc(int(gems))}</b><span class="lx-pct ${best ? 'w' : ''}">${ml.length > 1 ? `<i>${best ? 'melhor live' : `${rank}ª`}</i>de ${ml.length} em ${esc(mName)}` : `única live de ${esc(mName)}`}</span></div>
++          ${liveStage(ml, l, avgG, best)}
++          <p class="hz-say" aria-live="polite">${hint}</p>
++          <div class="hm-glass">
++            <div><small>${ic('clock')}ao vivo</small><b>${l.duration_min ? esc(hours(l.duration_min)) : '—'}</b></div>
++            <div><small>${ic('gem')}por hora</small><b>${ph ? esc(mil1(ph)) : '—'}</b></div>
++            <div><small>${ic('user')}seguidores</small><b>${l.new_followers != null ? `+${esc(int(l.new_followers))}` : '—'}</b></div>
++          </div>
+         </div>
+       </section>
+-      <section class="lx-sheet">
+-        ${cmp ? `<div class="lx-block"><div class="lx-row lx-h"><small>COMPARADA À MÉDIA DO MÊS</small><small>${ml.length} LIVES</small></div>
+-          <div class="nx-card">${cmp}</div>
+-          <div class="nb-leg"><span><u></u>média do mês</span><span><i></i>esta live</span></div>
+-          ${note ? `<p class="ld-note">${ic('clock')}<span>${note}</span></p>` : ''}</div>` : ''}
+-        ${pub ? `<div class="lx-block"><div class="lx-row lx-h"><small>PÚBLICO</small></div><div class="ls-c3">${pub}</div></div>` : ''}
+-        ${eng ? `<div class="lx-block"><div class="lx-row lx-h"><small>ENGAJAMENTO</small></div><div class="ls-c3 ld-eng">${eng}</div></div>` : ''}
+-        <div class="lx-block"><div class="lx-row lx-h"><small>RECOMPENSA DA LIVE</small></div>
+-          <div class="nx-card ld-rw">
+-            <div><span>Porcentagem</span><b>${pctL}%</b><small>${esc(why)}</small></div>
+-            <div><span>Em dólares</span><b>${esc(usd(usdV))}</b><small>${esc(int(gems))} diamantes × US$ 0,01 × ${pctL}%${l.rewards_usd != null && Math.abs(usdV - gems * 0.01 * pctL / 100) > 0.5 ? ' (valor do print)' : ''}</small></div>
+-            ${rate ? `<div><span>Em reais</span><b>≈ ${esc(brl0(usdV * rate))}</b><small>no dólar do último saque (${esc(brlRate(rate))})</small></div>` : ''}
+-          </div>
+-          <p class="ld-note">${ic('cal')}<span>Também conta para o semanal da semana (até 13% a mais).</span></p></div>
+-        ${same.length >= 2 ? `<div class="lx-block"><div class="lx-row lx-h"><small>ESSE TÍTULO</small></div>
+-          <div class="nx-card ld-tt"><span class="si g">${ic('live')}</span><div><b>${esc(l.title)}</b><small>${same.length} lives com esse título · média ${esc(mil1(avgOf(same, 'diamonds')))}</small></div>${gems === sameBest ? '<em>melhor</em>' : ''}</div></div>` : ''}
+-        <button type="button" class="ld-edit" data-edit="lives" data-id="${l.id}">${ic('pen')}Editar dados da live</button>
++      <section class="lx-sheet hm-sheet">
++        <p class="hm-lead">${lead}</p>
++        <div class="hm-car hz-car"><span class="hl-bh"><span class="hm-i">${ic('usd')}</span>Recompensa da live</span>
++          <b class="hm-v">${esc(usd(usdV))}</b>${rate ? `<p>${esc(brl0(usdV * rate))} no dólar do último saque</p>` : ''}
++          <dl><div><dt>sua parte</dt><dd>${pctL}%</dd></div>${l.duration_min ? `<div><dt>por hora ao vivo</dt><dd>${esc(usd(usdV / (l.duration_min / 60)))}</dd></div>` : ''}</dl>
++          <p>${l.duration_min ? `${esc(cap(why))}.` : 'Sem a duração registrada, a conta usa a porcentagem mínima.'}${fromPrint ? ' O valor em dólares é o do print.' : ''}</p></div>
++        <p class="hz-n">Esses diamantes também contam para o semanal, que paga até 13% a mais.</p>
++        <div class="hs-b" data-cmp>${cmpHtml()}</div>
++        ${pub}
++        ${eng ? `<div class="hs-b">${hsH('Engajamento', ml.length > 1 ? 'comparado à média' : '')}<div class="hm-card hl-cmp">${eng}</div></div>` : ''}
++        ${same.length > 1 ? `<div class="hs-b">${hsH('Lives com esse título', `média ${mil1(avgOf(same, 'diamonds'))}`)}<div class="hm-card hl-cmp solo">${show.map(x => hsRow(x === l ? 'trophy' : 'live', x === l ? 'Esta live' : cap(dayOf(x)), `${same.indexOf(x) + 1}ª de ${same.length}${x.duration_min ? `, ${hours(x.duration_min)} ao vivo` : ''}`, mil1(Number(x.diamonds) || 0))).join('')}</div></div>` : ''}
++        <button type="button" class="hz-edit" data-edit="lives" data-id="${l.id}">${ic('pen')}Editar dados da live</button>
+       </section>
+     </div>`
+-  view.querySelector('[data-back]').addEventListener('click', () => go('lives'))
++  const root = view.querySelector('.hz'), stage = root.querySelector('.hz-stage'), say = root.querySelector('.hz-say'), box = root.querySelector('[data-cmp]')
++  const mine = ml.indexOf(l)
++  let on = mine
++  const pick = k => {
++    if (k === on) return
++    on = k
++    const o = k === mine ? null : ml[k], og = o ? Number(o.diamonds) || 0 : 0, p = og ? Math.round((gems - og) / og * 100) : 0
++    stage.classList.remove('in')
++    stage.querySelectorAll('.hz-l').forEach(g => g.classList.toggle('on', !!o && +g.dataset.k === k))
++    say.innerHTML = o ? `<span>${esc(cap(weekday(o.date)))}, ${esc(dayOf(o))}: <b>${esc(mil1(og))}</b>${p ? `, esta rendeu <b>${Math.abs(p)}% ${p > 0 ? 'mais' : 'menos'}</b>` : og ? ', renderam igual' : ''}</span>` : hint
++    stage.setAttribute('aria-valuenow', k + 1); stage.setAttribute('aria-valuetext', say.textContent)
++    box.innerHTML = cmpHtml(o)
++  }
++  if (ml.length > 1) {
++    let down = null
++    const at = e => { const r = stage.getBoundingClientRect(), t = ((e.clientX - r.left) / r.width * 360 - 16) / 328; return Math.max(0, Math.min(ml.length - 1, Math.round(t * (ml.length - 1)))) }
++    stage.addEventListener('pointerdown', e => { down = { k: at(e), was: on, moved: false }; try { stage.setPointerCapture(e.pointerId) } catch {} ; pick(down.k) })
++    stage.addEventListener('pointermove', e => { if (down) { const k = at(e); if (k !== down.k) down.moved = true; pick(k) } })
++    stage.addEventListener('pointerup', () => { if (down && !down.moved && down.was === down.k) pick(mine); down = null })
++    stage.addEventListener('pointercancel', () => { if (down) pick(down.was); down = null })
++    stage.addEventListener('keydown', e => { const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (s) { e.preventDefault(); pick(Math.max(0, Math.min(ml.length - 1, on + s))) } })
++  }
++  box.addEventListener('click', e => { if (e.target.closest('[data-avg]')) pick(mine) })
++  root.querySelector('[data-back]').addEventListener('click', () => go('lives'))
++  pinHero()
+   bindList(view)
+-  if (animate) reveal(view)
++  if (animate) { stage.classList.add('in'); reveal(view); if (gems) countFmt(root.querySelector('[data-ltotal]'), gems, v => int(Math.round(v))) }
+ }
+ 
+ // ---------- Estatísticas (abas Público / Engajamento / Ritmo) ----------
+diff -ru a/app/style.css b/app/style.css
+--- a/app/style.css	2026-12-28 23:21:57.719865365 +0000
++++ b/app/style.css	2026-12-28 23:21:57.721616345 +0000
+@@ -1227,3 +1227,34 @@
+   .hv .hm-card.reveal.in .hv-cb s { animation: dpop .4s cubic-bezier(.34, 1.56, .64, 1) backwards; animation-delay: calc(var(--i) * 90ms + .6s); }
+   .hv .hm-card.reveal.in .hy-r u i { transform-origin: left; animation: barx .9s cubic-bezier(.23, 1, .32, 1) .15s both; }
+ }
++
++/* ===================== Página da live no estilo do arco de luz (dez/2026) =====================
++   O palco: cada luz é uma live do mês (quanto mais alta, mais diamantes); a acesa é esta. Tocar noutra compara com ela. */
++.hz-t { min-width: 0; } .hz-t small { margin: 0; } .hz-t h2 { margin: 2px 0 0; font-size: clamp(19px, 5.8vw, 23px); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .hz .hm-bar { align-items: flex-start; }
++.hl.hz .hl-num { min-height: 0; margin-top: 16px; } .hl.hz .hl-num > b { font-size: clamp(46px, 14.6vw, 60px); }
++.hz-stage { position: relative; margin: 4px -14px 0; outline-offset: -4px; touch-action: pan-y; -webkit-user-select: none; user-select: none; cursor: pointer; }
++.hz-stage svg { display: block; width: 100%; height: auto; overflow: visible; stroke: none; }
++.hz-stage .fl { fill: url(#hzf); } .hz-stage .ed { fill: none; stroke: #c6f59a; stroke-opacity: .55; stroke-width: 1.5; } .hz-stage .av { fill: none; stroke: #fff; stroke-opacity: .5; stroke-width: 1.4; stroke-dasharray: 1 6; stroke-linecap: round; }
++.hz-stage text { font: 600 12px -apple-system, system-ui, sans-serif; fill: #fff; fill-opacity: .7; } .hz-stage text.d { fill-opacity: 1; font-weight: 700; }
++.hz-l .bm { fill: url(#hzb); opacity: .5; transition: opacity .2s; } .hz-l .lp { fill: #c6f59a; opacity: .75; } .hz-l .tp { fill: #e9ffd4; opacity: .85; transition: r .2s; }
++.hz-l.me .bm { fill: url(#hzm); opacity: 1; } .hz-l.me .lp, .hz-l.me .tp { fill: #fff; opacity: 1; } .hz-l.w .bm { fill: url(#hzw); } .hz-l.w .lp { fill: #ffd2ab; }
++.hz-l.on .bm { opacity: 1; } .hz-l.on :is(.lp, .tp) { fill: #fff; opacity: 1; } .hz-stage .cone { fill: url(#hzc); }
++.hz-say { display: flex; align-items: center; justify-content: center; min-height: 40px; margin: 0; text-align: center; font-size: 14px; line-height: 1.35; color: rgb(255 255 255 / .74); } .hz-say b { color: #fff; font-variant-numeric: tabular-nums; }
++.hz .hm-glass { grid-template-columns: repeat(3, 1fr); margin-top: 4px; }
++.hz .hm-lead :is(em, b) { white-space: nowrap; }
++.hz .hm-h button { min-height: 44px; } .hz .hm-h > :last-child:not(h3) { flex: none; white-space: nowrap; }
++.hl.hz .hl-cmp:not(.solo) > div { grid-template-columns: 28px minmax(0, 1fr) auto 60px; }
++/* recompensa */
++.hz .hz-car { margin-top: 22px; padding: 18px; } .hl.hz .hz-car .hm-v { margin-top: 10px; font-size: clamp(31px, 9.8vw, 40px); line-height: 1.12; } .hz-car > p { margin: 2px 0 0; font-size: 15px; line-height: 1.4; color: #ffeadb; }
++.hz-car dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid rgb(255 226 200 / .24); } .hz-car dt { font-size: 14px; color: #ffeadb; } .hz-car dd { margin: 1px 0 0; font: 700 20px/1.25 var(--sfd); font-variant-numeric: tabular-nums; letter-spacing: -.025em; } .hz-car dl + p { margin-top: 12px; font-size: 14px; }
++.hz-n { margin: 10px 4px 0; font-size: 14px; line-height: 1.45; color: #5b6c63; } .hz-n b { color: #0f2a20; }
++/* público */
++.hz-pu { padding: 4px 16px 16px; } .hz-pu .hw-kv { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgb(15 42 32 / .08); } .hz-pu .hw-kv dt i { display: none; } .hz-pu .hy-r u i { min-width: 5px; }
++.hz-edit { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; height: 52px; margin-top: 26px; border: 0; border-radius: 18px; font-size: 16px; font-weight: 700; color: #0b5c45; background: linear-gradient(180deg, #e2f8cf, #cdefae); box-shadow: inset 0 1px 0 #fff, 0 12px 20px -14px rgb(60 120 40 / .8); transition: transform .15s ease; } .hz-edit svg { width: 19px; height: 19px; } .hz-edit:active { transform: scale(.975); }
++@media (prefers-reduced-motion: no-preference) {
++  .hz-stage.in .hz-l .bm { transform-box: fill-box; transform-origin: bottom; animation: hzup .8s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--i) * 28ms + .2s); } .hz-stage.in .hz-l .tp { animation: hzin .4s ease both; animation-delay: calc(var(--i) * 28ms + .75s); }
++  .hz-stage.in .hz-l.me .bm { animation-duration: 1.1s; animation-delay: 1s; } .hz-stage.in .hz-l.me .tp { animation-delay: 1.7s; } .hz-stage.in :is(.cone, .av, .avt) { animation: hzin .9s ease 1.5s both; }
++  .hz-stage .cone { animation: hzbr 4.5s ease-in-out 2.4s infinite alternate; } .hz-stage.in .cone { animation: hzin .9s ease 1.5s both, hzbr 4.5s ease-in-out 2.4s infinite alternate; } .hm-hero.off .cone { animation-play-state: paused; }
++  @keyframes hzup { from { transform: scaleY(0); opacity: 0; } } @keyframes hzin { from { opacity: 0; } } @keyframes hzbr { from { opacity: 1; } to { opacity: .6; } }
++  .hz .hm-card.reveal.in .hy-r u i { transform-origin: left; animation: barx .9s cubic-bezier(.23, 1, .32, 1) .15s both; }
++}
