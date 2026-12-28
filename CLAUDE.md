@@ -113,10 +113,12 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   **Registrar saque é uma janela** (`openWithdraw`), aberta pelo botão do topo, pela barrinha `hm-mini` e pelo Sacar do Início (`state.toWithdraw`); o atalho
   "Tudo/Máximo" respeita saldo, limite do dia e teto de US$ 2.500 do Pix. Abas `state.rtab`: Saldo (saques no cartão em cobre, com relatório do contador),
   Missões (semanal em 13 quadradinhos, liga corrigível, simulador com barra), Limite e Regras (abrem e fecham).
-- **Seus vídeos** (`renderVideos`, rota `videos`, abre pelo cartão abaixo da sequência na Estatísticas): registrar vídeos
-  (seletor de data + quantidade + Gravar, que substitui o número do dia e volta a zero), últimos 14 dias, vindos dos vídeos
-  comparando **por dia**, "a quantidade influencia?" (lives com vídeo no dia ou na véspera × sem, desde o 1º registro),
-  vídeos × diamantes por semana e mês a mês. "Vindos dos vídeos" saiu da aba Público.
+- **Seus vídeos no estilo do arco de luz (dez/2026, aprovada e publicada):** `renderVideos`, rota `videos`, abre pelo cartão abaixo da sequência na
+  Estatísticas, estilos `hv-*` no fim de `style.css`. Topo com 7 dias e uma telinha por vídeo (`videoDays`; tocar no dia escolhe onde gravar,
+  `state.vdate`; setas voltam 7 dias, `state.vpage`; "Últimos 7 dias" abre o calendário), − / + e Gravar (substitui o número do dia e volta a zero),
+  Apagar (grava 0). Folha: cartão em cobre "Vieram dos seus vídeos" (compara **por dia**), "Vídeo ajuda a live?" (lives com vídeo no dia ou na véspera ×
+  sem, desde o 1º registro; abaixo de 5% diz "quase igual"), vídeos × diamantes por semana (toque na barra) e mês a mês. `videoMonth` conta os dias só
+  desde o primeiro registro. "Vindos dos vídeos" saiu da aba Público.
 - **Animação ao rolar** (`reveal`/`REVEAL`): cada cartão aparece com fade em cascata; as linhas de dentro entram uma por uma
   (`--r`) e os gráficos só se formam quando o cartão aparece (`.reveal.in`). Rolada rápida não deixa nada escondido.
 - **Pílula flutuante de voltar** (`backPill`, `BACK`): só nas páginas extras (Carreira → Início, página da live → Lives);
@@ -128,12 +130,9 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
 - **Em andamento (dez/2026): repaginação do app**, pedida pelo Galli ("mais organizado, mais bonito, mais tecnológico"). O Início está
   pronto (prévia em `design/v3.html`). **Lives aprovada e
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
-  **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
+  **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). 
   **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
   **Carreira aprovada e publicada** (prévia em `design/v7.html`).
-  **Seus vídeos: prévia feita, esperando ele aprovar** (`design/v8.html`; mudanças prontas em `design/videos.patch`, aplicar com `git apply`; estilos `hv-*`).
-  Topo com os 7 dias e uma telinha por vídeo (tocar no dia escolhe onde gravar), Gravar, Apagar, cartão em cobre "Vieram dos seus vídeos", "Vídeo ajuda a
-  live?" (abaixo de 5% diz "quase igual"), vídeos × diamantes por semana e mês a mês. `videoMonth` passa a contar os dias só desde o primeiro registro.
-  Ao publicar, tirar os estilos antigos `vd-*`. Artifact: https://claude.ai/artifact/KmecERgcaNqGWKo1PPyDhy
-  Com ela, a repaginação termina (falta só conferir a página da live, `renderLive`, que ainda usa peças antigas `ls-*`/`ld-*`). A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Seus vídeos aprovada e publicada** (prévia em `design/v8.html`).
+  A repaginação das telas terminou; falta só conferir a página da live (`renderLive`), que ainda usa peças antigas `ls-*`/`ld-*`. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
