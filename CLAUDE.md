@@ -131,5 +131,9 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
   **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
   **Carreira aprovada e publicada** (prévia em `design/v7.html`).
-  Depois: o resto da página Seus vídeos, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Seus vídeos: prévia feita, esperando ele aprovar** (`design/v8.html`; mudanças prontas em `design/videos.patch`, aplicar com `git apply`; estilos `hv-*`).
+  Topo com os 7 dias e uma telinha por vídeo (tocar no dia escolhe onde gravar), Gravar, Apagar, cartão em cobre "Vieram dos seus vídeos", "Vídeo ajuda a
+  live?" (abaixo de 5% diz "quase igual"), vídeos × diamantes por semana e mês a mês. `videoMonth` passa a contar os dias só desde o primeiro registro.
+  Ao publicar, tirar os estilos antigos `vd-*`. Artifact: https://claude.ai/artifact/KmecERgcaNqGWKo1PPyDhy
+  Com ela, a repaginação termina (falta só conferir a página da live, `renderLive`, que ainda usa peças antigas `ls-*`/`ld-*`). A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
