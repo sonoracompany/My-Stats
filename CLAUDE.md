@@ -122,5 +122,8 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   pronto (prévia em `design/v3.html`). **Lives aprovada e
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
   **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
-  Depois: Recompensas e Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Recompensas: prévia feita, esperando ele aprovar** (`design/v6.html`; mudanças prontas em `design/recompensas.patch`, aplicar com `git apply`;
+  estilos `hw-*`). Topo com o caminho do dinheiro (a receber → disponível → na sua conta), Registrar saque virou janela (`openWithdraw`), abas Saldo /
+  Missões / Limite / Regras. Artifact: https://claude.ai/artifact/N9hxmuHw1oJ1xSakQtmQF5
+  Depois: Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
