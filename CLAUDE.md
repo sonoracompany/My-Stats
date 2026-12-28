@@ -128,5 +128,8 @@ Mostra diamantes, recompensas, saques, estatísticas e metas. Fala sempre em **p
   publicada** no mesmo estilo (prévia em `design/v4.html`, que é o próprio app com dados de exemplo).
   **Estatísticas aprovada e publicada** (prévia em `design/v5.html`). A página Seus vídeos só ganhou o verde novo no topo; o resto dela ainda está no estilo antigo.
   **Recompensas aprovada e publicada** (prévia em `design/v6.html`).
-  Depois: Carreira no mesmo estilo (`hm-*`), uma por vez, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
+  **Carreira: prévia feita, esperando ele aprovar** (`design/v7.html`; mudanças prontas em `design/carreira.patch`, aplicar com `git apply`; estilos `hy-*`).
+  Topo com a trilha de luz (`careerTrail`) de nov/2023 até a meta, marcos que respondem ao toque, cartão em cobre "Chegada aos 100 milhões" com o
+  "e se você fizer por mês", próximos marcos, ritmo, mês a mês e melhores meses. Artifact: https://claude.ai/artifact/RoFdpmcueXbxYySrL5fMTs
+  Depois: o resto da página Seus vídeos, sempre com prévia antes. A ideia do mês como onda de som, com cores chapadas e sem o arco (`design/v2.html`), foi
   **rejeitada**: não voltar para o visual chapado.
